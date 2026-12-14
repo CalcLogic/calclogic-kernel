@@ -22,6 +22,10 @@ data class TheoremRef @JvmOverloads constructor(
 interface TheoremRegistry {
     fun findByCombinator(combinatorStatement: String, theoryId: Int? = null): TheoremRef?
     fun findByNumber(number: String, theoryId: Int? = null): TheoremRef?
+    fun findById(id: Int): TheoremRef? = null
     fun findAllProved(theoryId: Int? = null): List<TheoremRef>
     fun findByPureCombinator(pureCombinator: String, theoryId: Int? = null): List<TheoremRef>
+
+    /** Returns reflexivity metatheorem kind for `operatorStr` (legacy `isReflexiveOperatorForUser`). */
+    fun isReflexiveOperator(operatorStr: String): Int = 0
 }

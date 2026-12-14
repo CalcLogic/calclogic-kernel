@@ -115,6 +115,9 @@ interface SymbolRegistry {
     /** Returns all transitive relational operators available in the current scope. */
     fun getAllTransitiveOps(): List<SymbolDef> = emptyList()
 
+    /** Returns the transitivity theorem combinator for `opId`, or `""` if not transitive. */
+    fun isTransitiveOp(opId: Int): String = ""
+
     /** Returns the symmetric dual of a transitive operator (e.g., `<` <-> `>`), if any. */
     fun getSymmetricOp(opId: Int): SymbolDef? = null
 
