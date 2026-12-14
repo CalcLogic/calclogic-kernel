@@ -17,6 +17,7 @@ public class TypedM extends TypedA implements TypedTerm {
     private int id_;
     private String proofTemplate_;
     private Term proof_;
+    private boolean directEqElim_ = false;
     
     public TypedM(int opId, String nTeo, String user) throws TypeVerificationException {
         super(nTeo, user);
@@ -681,14 +682,25 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
          *       (lz.z(lx.x))(lE. E.t1)=(lz.z(lx.x))(lE. E.t2)
          */
         else if (id == 10) {
-            Term m12 = new TypedM(12, opId, proof, type, user);
-            Term m12q = ((App) m12.type()).q;
-            Var varE = (m12q instanceof Bracket) ? ((Bracket) m12q).x : new Var(69);
-            ArrayList<Var> eVars = new ArrayList<Var>();
-            eVars.add(varE);
-            ArrayList<Term> eTerms = new ArrayList<Term>();
-            eTerms.add(new Bracket(new Var(1), new Var(1)));
-            proof_ = new TypedApp(new TypedI(new Sust(eVars, eTerms)), m12);
+            // Well-typed term-equality elimination rule: [(e =_{15} f) = T] |- [e =_0 f].
+            // Avoids the ill-typed legacy E := \lambda x. x : t->t instantiation into 3.84.a : (t->p)->...,
+            // works cleanly under DE with local hypotheses (TypedH), and never collides with free E (Var 69).
+            Term pType = proof.type();
+            if (pType instanceof App && ((App) pType).p instanceof App && ((App) ((App) pType).p).q.containT()) {
+                Term body = ((App) pType).q.body();
+                if (body instanceof App && ((App) body).p instanceof App && ((App) ((App) body).p).p instanceof Const
+                        && ((Const) ((App) ((App) body).p).p).getId() == 15) {
+                    Term lhs = ((App) body).q;
+                    Term rhs = ((App) ((App) body).p).q;
+                    this.proof_ = proof;
+                    this.type_ = new App(new App(new Const(0, "=", "x0->x0->p"), rhs), lhs).abstractEq(null);
+                    this.directEqElim_ = true;
+                } else {
+                    throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.NotAnEquality(String.valueOf(pType)));
+                }
+            } else {
+                throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.NotAnEquality(String.valueOf(pType)));
+            }
         }
         else if (id == 11) {
             Term root = ((App)proof.type()).q.body();
@@ -793,6 +805,9 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
 
     @Override
     public Term type() {
+        if (directEqElim_) {
+            return type_;
+        }
         return proof_.type();
     }
 
@@ -856,8 +871,8 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
             return ((App)proof_).q;
         else if (id_ == 8)
             return ((App)((App)((App)((App)((App)((App)proof_).p).q).p).q).q).q;
-        else if (id_ == 10)  
-            return ((TypedM)((App)proof_).q).getSubProof();
+        else if (id_ == 10)
+            return directEqElim_ ? proof_ : ((TypedM)((App)proof_).q).getSubProof();
         else if (id_ == 11)
             if (((App)((App)proof_).p).p instanceof TypedS)
                return ((TypedM)((App)((App)((App)((App)proof_).p).q).p).q).getSubProof();
@@ -905,7 +920,7 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
               opId = ((Const)((App)((App)((App)proof.type()).q.body()).p).p).getId();
           return "(M_{"+id_+"}^{"+opId+"} ("+(proof instanceof TypedA?proof:"S "+((App)proof).q)+"))";
         }else if (id_ == 10) {
-            Term proof = ((TypedM)((App)proof_).q).getSubProof();
+            Term proof = directEqElim_ ? proof_ : ((TypedM)((App)proof_).q).getSubProof();
             return "(M_{"+id_+"} ("+proof+"))";
         }
         else if (id_ == 11) {

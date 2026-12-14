@@ -1,14 +1,19 @@
 package org.calclogic.kernel.tactic
 
+import org.calclogic.kernel.diagnostics.KernelError
 import org.calclogic.kernel.lambdacalculo.App
 import org.calclogic.kernel.lambdacalculo.Bracket
 import org.calclogic.kernel.lambdacalculo.Const
 import org.calclogic.kernel.lambdacalculo.DeductionTransformer
 import org.calclogic.kernel.lambdacalculo.TypeVerificationException
+import org.calclogic.kernel.lambdacalculo.TypedApp
 import org.calclogic.kernel.lambdacalculo.TypedH
+import org.calclogic.kernel.lambdacalculo.TypedL
+import org.calclogic.kernel.lambdacalculo.TypedM
 import org.calclogic.kernel.lambdacalculo.Var
 import org.calclogic.kernel.parse.CombUtilities
 import org.calclogic.kernel.smt.PropositionalSatOracle
+import org.calclogic.kernel.smt.SmtLib2Translator
 import org.calclogic.kernel.smt.SmtResult
 import org.calclogic.kernel.smt.Z3SmtOracle
 import org.calclogic.kernel.spi.InMemoryTheoryContext
@@ -141,5 +146,118 @@ class AuditRegressionTest {
         val parsed = Z3SmtOracle.parseSimpleModel("(model\n  (define-fun x () Int (- 1))\n  (define-fun p () Bool false)\n)")
         assertEquals("(- 1)", parsed["x"])
         assertEquals("false", parsed["p"])
+    }
+
+    @Test
+    fun `H1 - matchTipo unifies polymorphic type vars and rejects inconsistent higher-order types`() {
+        val ex = assertThrows(TypeVerificationException::class.java) {
+            SymbolDef.matchTipo("Scalar->Vec", "x0->x0")
+        }
+        assertEquals("E_TYPE_MISMATCH", ex.kernelError.code)
+        assertEquals("Scalar->Scalar", SymbolDef.matchTipo("Scalar->Scalar", "x0->x0"))
+        assertEquals("Scalar->Vec", SymbolDef.matchTipo("Scalar -> Vec", "x0 -> x1"))
+    }
+
+    @Test
+    fun `H1 - polymorphic equality refines variable type across conjuncts and rejects Scalar vs Vec`() {
+        KernelContextHolder.withContext(ctx) {
+            ctx.registerSymbol(SymbolDef(501, "Scalar", "0_s", 0, false, theoryId = 1))
+            ctx.registerSymbol(SymbolDef(502, "Vec", "0_v", 0, false, theoryId = 1))
+            val x = Var(120)
+            val eqPoly = Const(15, "c_{15}", "x0->x0->p")
+            val zeroS = Const(501, "c_{501}", "Scalar")
+            val zeroV = Const(502, "c_{502}", "Vec")
+            // (x = 0_s) /\ (x = 0_v) -> x is refined to Scalar in left conjunct, so right conjunct must fail
+            val leftEq = App(App(eqPoly, zeroS), x)
+            val rightEq = App(App(eqPoly, zeroV), x)
+            val conj = App(App(Const(5, "c_{5}", "p->p->p"), rightEq), leftEq)
+            val ex = assertThrows(TypeVerificationException::class.java) {
+                conj.getType(ctx.symbols)
+            }
+            assertEquals("E_TYPE_MISMATCH", ex.kernelError.code)
+        }
+    }
+
+    @Test
+    fun `H1 - Bracket checkType does not leak bound variable type into sibling subterms`() {
+        KernelContextHolder.withContext(ctx) {
+            ctx.registerSymbol(SymbolDef(503, "(t->p)->p", "H", 1, false, theoryId = 1))
+            ctx.registerSymbol(SymbolDef(504, "t->p", "P_t", 1, false, theoryId = 1))
+            val x = Var(120)
+            // (\lambda x. P_t(x)) binds x : t, while sibling uses x : p in (x /\ H(\lambda x. P_t(x)))
+            val boundPart = App(Const(503, "c_{503}", "(t->p)->p"), Bracket(x, App(Const(504, "c_{504}", "t->p"), x)))
+            val expr = App(App(Const(5, "c_{5}", "p->p->p"), x), boundPart)
+            // Must succeed because x inside Bracket is local and does not pollute sibling x : p
+            assertEquals("p", expr.getType(ctx.symbols))
+        }
+    }
+
+    @Test
+    fun `C1b - TypedM 10 eliminates term equality cleanly even with free Var 69 and TypedH`() {
+        KernelContextHolder.withContext(ctx) {
+            val eVar = Var(69) // 'E' — previously collided with hardcoded Var(69) in TypedM(10)
+            val y = Var(121)
+            val eq15 = App(App(Const(15, "c_{15}", "x0->x0->p"), y), eVar)
+            val hypEq = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), eq15)
+            val hypProof = TypedH(hypEq, "H1")
+
+            val elim = TypedM(10, 1, hypProof, "", "t")
+            val resultType = elim.type() as App
+            assertEquals(eVar, resultType.q.body(), "TypedM(10) LHS must be E (Var 69)")
+            assertEquals(y, (resultType.p as App).q.body(), "TypedM(10) RHS must be y (Var 121)")
+            assertTrue(elim.containsAnyHypothesis(), "TypedM(10) must preserve subproof reference for auditing/hypotheses")
+        }
+    }
+
+    @Test
+    fun `H3 - DeductionTransformer throws E_VARIABLE_CAPTURE on quantifier capture in replacement`() {
+        KernelContextHolder.withContext(ctx) {
+            val x = Var(120)
+            val z = Var(122)
+            // Hypothesis H: [P(x) = T] where x is free in H
+            val hBody = App(Const(40, "c_{40}", "t->t->t"), x) // contains free x
+            val hEq = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), hBody).abstractEq(null)
+            val leaf = TypedH(hEq, "H1")
+            // Leibniz context \lambda z. (\lambda x. z) — binds x around hole z!
+            val capturingContext = Bracket(z, Bracket(x, z))
+            val leibApp = TypedApp(TypedL(capturingContext), leaf)
+
+            val ex = assertThrows(TypeVerificationException::class.java) {
+                DeductionTransformer.transform(hEq, leibApp, "t", ctx.symbols)
+            }
+            assertTrue(ex.kernelError is KernelError.VariableCapture, "Expected VariableCapture, got ${ex.kernelError}")
+            assertEquals("E_VARIABLE_CAPTURE", ex.kernelError.code)
+        }
+    }
+
+    @Test
+    fun `M1 - Tactics rfl closes term equality reflexivity x eq15 x`() {
+        KernelContextHolder.withContext(ctx) {
+            val x = Var(120)
+            val eq15 = App(App(Const(15, "c_{15}", "x0->x0->p"), x), x)
+            val goalTerm = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), eq15).abstractEq(null)
+
+            val session = ProofSession(Goal(goalTerm.toString(), theoryId = 1), ctx)
+            assertTrue(session.apply(Tactics.rfl("t")), "Tactics.rfl must close [(x =_{15} x) = T]")
+            assertTrue(session.isComplete)
+            val proof = session.buildProof()
+            val report = ProofAuditor.audit(proof, ctx)
+            assertTrue(report.isSoundAndClosed, "rfl proof of x =_{15} x must be sound and closed: ${report.toHumanSummary()}")
+        }
+    }
+
+    @Test
+    fun `M2 - SmtLib2Translator rejects quantifiers c_62 cleanly and Z3 returns Unknown`() {
+        val x = Var(120)
+        val quant = App(
+            App(App(Const(62, "c_{62}", "p"), Bracket(x, Const(8, "c_{8}", "p"))), Bracket(x, Const(8, "c_{8}", "p"))),
+            Const(5, "c_{5}", "p->p->p")
+        )
+        val goalTerm = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), quant)
+        assertThrows(IllegalArgumentException::class.java) {
+            SmtLib2Translator.buildRefutationScript(goalTerm, emptyList(), ctx.symbols)
+        }
+        val res = Z3SmtOracle().checkValidity(goalTerm, emptyList(), ctx.symbols)
+        assertTrue(res is SmtResult.Unknown, "Z3SmtOracle must return Unknown on quantified formulas, got $res")
     }
 }

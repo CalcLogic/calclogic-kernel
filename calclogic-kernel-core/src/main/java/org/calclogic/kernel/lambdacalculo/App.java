@@ -1254,7 +1254,13 @@ public class App extends Term{
         if (cid == 0) {
             String t1 = args.get(0).getType(D2, SymbolRegistry);
             String t2 = args.get(1).getType(D2, SymbolRegistry);
-            SymbolDef.matchTipo(t1, t2);
+            String unified = SymbolDef.matchTipo(t1, t2);
+            if (args.get(0) instanceof Var) {
+                D2.put(((Var) args.get(0)).indice, unified);
+            }
+            if (args.get(1) instanceof Var) {
+                D2.put(((Var) args.get(1)).indice, unified);
+            }
         }
         else {
             int i = 0;
@@ -1263,6 +1269,17 @@ public class App extends Term{
                 String actual = arg.checkType(D2, SymbolRegistry, param_type);
                 SymbolDef.bindTypeVars(type_c_split[i], actual, typeVarBindings);
                 i++;
+            }
+            if (!typeVarBindings.isEmpty()) {
+                for (Term arg : args) {
+                    if (arg instanceof Var) {
+                        int idx = ((Var) arg).indice;
+                        String cur = D2.get(idx);
+                        if (cur != null) {
+                            D2.put(idx, SymbolDef.substituteTypeVars(cur, typeVarBindings));
+                        }
+                    }
+                }
             }
         }
         

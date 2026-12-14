@@ -48,6 +48,8 @@ object CorePropositionalLibrary {
     const val AX_DIST_IMP: String =
         "= (\\Phi_{bb} (\\Phi_{c(bbb,)} c_{2} \\Phi_{bcb} c_{2}) c_{2}) (\\Phi_{ccbb} \\Phi_{cbb} c_{2} \\Phi_{ccb} c_{2})"
 
+    const val AX_LEIBNIZ_EQ15 = "= (\\Phi_{K} (\\Phi_{K} (\\Phi_{K} T))) (\\Phi_{c(ccb,)} c_{15} c_{1} (\\Phi_{(bbb,b)} c_{2}) \\Phi_{(cbbb,b)})"
+
     @JvmStatic
     fun allCoreTheorems(): List<TheoremRef> = listOf(
         TheoremRef("3.1", AX_ASSOC_EQV, "Associativity of equivalence", ";r,q,p", isAxiom = true),
@@ -58,6 +60,7 @@ object CorePropositionalLibrary {
         TheoremRef("3.76.g", AX_REFL_IMP, "Reflexivity of implication", ";p", isAxiom = true),
         TheoremRef("3.72", AX_RIGHT_ZERO_IMP, "Right zero of implication", ";p", isAxiom = true),
         TheoremRef("3.73", AX_LEFT_ID_IMP, "Left identity of implication", ";p", isAxiom = true),
+        TheoremRef("3.84.a", AX_LEIBNIZ_EQ15, "Leibniz substitution for =", ";E,f,e", isAxiom = true),
         TheoremRef("3.85.a", AX_REPLACE_BY_TRUE, "Replace by true", ";E,p", isAxiom = true),
         TheoremRef("3.64", AX_DIST_IMP, "Distributivity of implication", ";r,p,q", isAxiom = true)
     )

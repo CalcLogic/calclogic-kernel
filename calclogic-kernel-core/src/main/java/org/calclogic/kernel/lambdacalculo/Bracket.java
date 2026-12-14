@@ -518,13 +518,21 @@ public class Bracket extends Term{
                 "Quantifier (" + expected + ")", expected_split.length - 1, vars.size(), String.valueOf(this)));
         }
         
-        expected_split[expected_split.length-1] = aux.checkType(D, SymbolRegistry, expected_split[expected_split.length-1]);
+        HashMap<Integer, String> localD = new HashMap<>(D);
+        for (Var v : vars) {
+            localD.remove(v.indice);
+        }
+        expected_split[expected_split.length-1] = aux.checkType(localD, SymbolRegistry, expected_split[expected_split.length-1]);
         
         int i = 0;
         for (Var v: vars) {
-            expected_split[i] = v.checkType(D, SymbolRegistry, expected_split[i]);
+            expected_split[i] = v.checkType(localD, SymbolRegistry, expected_split[i]);
             i++;
         }
+        for (Var v : vars) {
+            localD.remove(v.indice);
+        }
+        D.putAll(localD);
         
         return SymbolDef.joinTipo(expected_split);
     }

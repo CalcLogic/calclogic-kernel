@@ -135,6 +135,10 @@ public class DeductionTransformer {
                 // Special case: M_3 expansion [P = T] transitivity [T = true] -> [P = true]
                 // Must derive [H => P = H => true] via M_3(D_H(nabla1)) transitivity S(3.72[p:=H])
                 if (isRightSideT(app.p.type())) {
+                    if (!isTToTrueEq(app.q.type())) {
+                        throw new TypeVerificationException(new KernelError.DeductionTransformError(
+                                "Transitivity from [P = T] expects [T = true] on the right, got: " + app.q.type()));
+                    }
                     Term d1 = transformRec(hEq, hBody, app.p, axioms); // [H => P = T]
                     Term m3d1 = axioms.makeM3(d1);                     // [H => P = true]
                     Term axRightZero = axioms.getAxiom(AX_RIGHT_ZERO);
@@ -177,6 +181,45 @@ public class DeductionTransformer {
         }
         Term rhs = ((App) ((App) eqType).p).q;
         return rhs.containT() && !(rhs.body() instanceof App);
+    }
+
+    /**
+     * Checks whether an equation is [T = true] (i.e. ((= c_{8}) T)).
+     */
+    private static boolean isTToTrueEq(Term eqType) {
+        if (!(eqType instanceof App) || !(((App) eqType).p instanceof App)) {
+            return false;
+        }
+        Term lhs = ((App) eqType).q;
+        Term rhs = ((App) ((App) eqType).p).q.body();
+        return lhs.containT() && !(lhs.body() instanceof App)
+                && (rhs instanceof Const) && ((Const) rhs).id == 8;
+    }
+
+    /**
+     * Detects whether substituting `hBody` into `holeVar` inside `expr` would capture
+     * any free variable of `hBody` under an enclosing binder (e.g. quantifier `c_{62}`).
+     */
+    private static Var findCapturedVar(Term expr, Var holeVar, Term hBody) {
+        if (expr instanceof Bracket) {
+            Bracket b = (Bracket) expr;
+            if (b.x.equals(holeVar)) {
+                return null; // holeVar is shadowed inside b.t
+            }
+            if (b.t.occur(holeVar) && hBody.occur(b.x)) {
+                return b.x;
+            }
+            return findCapturedVar(b.t, holeVar, hBody);
+        }
+        if (expr instanceof App) {
+            App a = (App) expr;
+            Var left = findCapturedVar(a.p, holeVar, hBody);
+            if (left != null) {
+                return left;
+            }
+            return findCapturedVar(a.q, holeVar, hBody);
+        }
+        return null;
     }
 
     /**
@@ -235,6 +278,11 @@ public class DeductionTransformer {
         Bracket origLeib = (Bracket) app.p.type();
         Var z = origLeib.x;
         Term eBody = origLeib.t;
+
+        Var captured = findCapturedVar(eBody, z, hBody);
+        if (captured != null) {
+            throw new TypeVerificationException(new KernelError.VariableCapture(captured.toString(), eBody.toString()));
+        }
 
         Term subType = app.q.type();
         Term pBody = ((App) subType).q.body();

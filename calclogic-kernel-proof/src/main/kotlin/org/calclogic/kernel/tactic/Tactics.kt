@@ -333,6 +333,24 @@ object Tactics {
                 return@withContext TacticResult.Success(subgoals = emptyList(), validate = { proof })
             }
 
+            // Case 3: [(e =_{15} e) = T] (term-equality reflexivity)
+            if (rhs.containT() && lhs is App && lhs.p is App && (lhs.p as App).p is Const &&
+                ((lhs.p as App).p as Const).id == 15 && lhs.q.traducBD() == (lhs.p as App).q.traducBD()
+            ) {
+                val eExpr = lhs.q
+                val reflAx = CombUtilities.getTerm("A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{15})}", user, ctx.symbols)
+                    ?: return@withContext TacticResult.Failure("Cannot construct term-equality reflexivity axiom")
+                val reflType = reflAx.type()
+                val boundVar = if (reflType is App && reflType.q is Bracket) {
+                    (reflType.q as Bracket).x
+                } else {
+                    Var(120)
+                }
+                val inst = TypedI(Sust(listOf(boundVar), listOf(eExpr)))
+                val proof = TypedApp(inst, reflAx)
+                return@withContext TacticResult.Success(subgoals = emptyList(), validate = { proof })
+            }
+
             TacticResult.Failure("rfl: sides are not identical", "lhs=$lhs, rhs=$rhs")
         }
     }

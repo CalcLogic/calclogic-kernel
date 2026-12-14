@@ -69,9 +69,10 @@ object SmtLib2Translator {
             else -> expected
         }
 
-        fun translateExpr(expr: Term, expectedSort: String): String {
-            // Unwrap top-level equality [P = T] or [A = B]
-            val body = expr.body()
+        fun translateExpr(expr: Term, expectedSort: String, allowTopLevelBracket: Boolean = false): String {
+            // Only unwrap top-level universal Bracket abstractions on equation sides;
+            // nested lambdas / quantifier binders must not be silently stripped.
+            val body = if (allowTopLevelBracket) expr.body() else expr
             return when (body) {
                 is Var -> {
                     val name = varName(body)
@@ -107,14 +108,17 @@ object SmtLib2Translator {
                                 val lhs = args[0]
                                 val rhs = args[1]
                                 if (rhs.containT()) {
-                                    translateExpr(lhs, "Bool")
+                                    translateExpr(lhs, "Bool", allowTopLevelBracket = true)
                                 } else if (lhs.containT()) {
-                                    translateExpr(rhs, "Bool")
+                                    translateExpr(rhs, "Bool", allowTopLevelBracket = true)
                                 } else {
                                     val s = inferSort(lhs, inferSort(rhs, termSort))
-                                    "(= ${translateExpr(lhs, s)} ${translateExpr(rhs, s)})"
+                                    "(= ${translateExpr(lhs, s, allowTopLevelBracket = true)} ${translateExpr(rhs, s, allowTopLevelBracket = true)})"
                                 }
                             }
+                            62 -> throw IllegalArgumentException(
+                                "Quantifiers (c_{62}) are not supported in quantifier-free SMT-LIB2 translation"
+                            )
                             1 -> "(= ${translateExpr(args[0], "Bool")} ${translateExpr(args[1], "Bool")})"
                             2 -> "(=> ${translateExpr(args[0], "Bool")} ${translateExpr(args[1], "Bool")})"
                             3 -> "(=> ${translateExpr(args[1], "Bool")} ${translateExpr(args[0], "Bool")})"
@@ -150,8 +154,8 @@ object SmtLib2Translator {
             }
         }
 
-        val hypSmt = hypotheses.map { translateExpr(it, "Bool") }
-        val goalSmt = translateExpr(goal, "Bool")
+        val hypSmt = hypotheses.map { translateExpr(it, "Bool", allowTopLevelBracket = true) }
+        val goalSmt = translateExpr(goal, "Bool", allowTopLevelBracket = true)
 
         val sb = StringBuilder()
         sb.appendLine("(set-logic ALL)")

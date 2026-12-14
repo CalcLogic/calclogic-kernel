@@ -40,9 +40,9 @@ data class SymbolDef @JvmOverloads constructor(
                 }
                 if (parOpen == 0 && c == '-' && i + 1 < tipo.length && tipo[i + 1] == '>') {
                     expEnd = i
-                    var sub = tipo.substring(expBegin, expEnd)
+                    var sub = tipo.substring(expBegin, expEnd).trim()
                     if (sub.startsWith("(") && sub.endsWith(")")) {
-                        sub = sub.substring(1, sub.length - 1)
+                        sub = sub.substring(1, sub.length - 1).trim()
                     }
                     tipos.add(sub)
                     expBegin = i + 2
@@ -51,9 +51,9 @@ data class SymbolDef @JvmOverloads constructor(
             if (parOpen != 0) {
                 throw TypeVerificationException(KernelError.MalformedTypeSignature(tipo, "unclosed parenthesis"))
             }
-            var last = tipo.substring(expBegin)
+            var last = tipo.substring(expBegin).trim()
             if (last.startsWith("(") && last.endsWith(")")) {
-                last = last.substring(1, last.length - 1)
+                last = last.substring(1, last.length - 1).trim()
             }
             tipos.add(last)
             return tipos.toTypedArray()
@@ -110,10 +110,33 @@ data class SymbolDef @JvmOverloads constructor(
 
         @JvmStatic
         @Throws(TypeVerificationException::class)
-        fun matchTipo(tipo1: String, tipo2: String): String {
-            if (tipo1 == "*" || isTypeVar(tipo1)) return tipo2
-            if (tipo2 == "*" || isTypeVar(tipo2)) return tipo1
+        fun matchTipo(tipo1: String, tipo2: String): String =
+            matchTipoWithBindings(tipo1.trim(), tipo2.trim(), LinkedHashMap())
+
+        @JvmStatic
+        @Throws(TypeVerificationException::class)
+        fun matchTipo(tipo1: Array<String>, tipo2: Array<String>): String =
+            matchTipoArrayWithBindings(tipo1, tipo2, LinkedHashMap())
+
+        @Throws(TypeVerificationException::class)
+        private fun matchTipoWithBindings(
+            raw1: String,
+            raw2: String,
+            bindings: MutableMap<String, String>
+        ): String {
+            val tipo1 = substituteTypeVars(raw1.trim(), bindings)
+            val tipo2 = substituteTypeVars(raw2.trim(), bindings)
+            if (tipo1 == "*") return tipo2
+            if (tipo2 == "*") return tipo1
             if (tipo1 == tipo2) return tipo1
+            if (isTypeVar(tipo1)) {
+                if (!isTypeVar(tipo2)) bindings[tipo1] = tipo2
+                return tipo2
+            }
+            if (isTypeVar(tipo2)) {
+                bindings[tipo2] = tipo1
+                return tipo1
+            }
             val isAtom1 = !tipo1.contains("->")
             val isAtom2 = !tipo2.contains("->")
             if (isAtom1 && isAtom2 && tipo1 != tipo2) {
@@ -121,20 +144,23 @@ data class SymbolDef @JvmOverloads constructor(
             }
             val t1 = splitTipo(tipo1)
             val t2 = splitTipo(tipo2)
-            return matchTipo(t1, t2)
+            return matchTipoArrayWithBindings(t1, t2, bindings)
         }
 
-        @JvmStatic
         @Throws(TypeVerificationException::class)
-        fun matchTipo(tipo1: Array<String>, tipo2: Array<String>): String {
+        private fun matchTipoArrayWithBindings(
+            tipo1: Array<String>,
+            tipo2: Array<String>,
+            bindings: MutableMap<String, String>
+        ): String {
             if (tipo1.size != tipo2.size) {
                 throw TypeVerificationException(KernelError.TypeMismatch(joinTipo(tipo2), joinTipo(tipo1)))
             }
             val tipos = ArrayList<String>(tipo1.size)
             for (i in tipo1.indices) {
-                tipos.add(matchTipo(tipo1[i], tipo2[i]))
+                tipos.add(matchTipoWithBindings(tipo1[i], tipo2[i], bindings))
             }
-            return joinTipo(tipos.toTypedArray())
+            return joinTipo(tipos.map { substituteTypeVars(it, bindings) }.toTypedArray())
         }
     }
 }
