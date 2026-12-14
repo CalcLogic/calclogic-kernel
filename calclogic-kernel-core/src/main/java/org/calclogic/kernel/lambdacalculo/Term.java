@@ -1517,9 +1517,10 @@ public abstract class Term implements Cloneable, Serializable{
             else {
                 li_free = TermUtilities.arguments(free_vars);
                 Term type = ((App)this).q.type();
-                if (((App)((App) this).p).q.nPhi()!=0 && !(type instanceof Const)) {
+                if (((App)((App) this).p).q.nPhi()!=0 && type instanceof App) {
                     Term aux = type;
                     for (Var x: li_free)  {
+                      if (!(aux instanceof App) || !(((App)aux).p instanceof App)) break;
                       x.type_ =  ((App)aux).q;
                       aux = ((App)((App)aux).p).q;
                     }

@@ -172,7 +172,7 @@ public class GenericProofMethodImpl implements GenericProofMethod{
         // Local hypothesis guards and transparent equivalence rewriting (c_{1} -> M_4)
         if (A instanceof TypedH) {
             if (!noInstantiation) {
-                throw new TypeVerificationException();
+                throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.HypothesisInstantiationForbidden(String.valueOf(A)));
             }
             Term hBody = ((TypedH) A).getHypothesisBody();
             if (hBody instanceof App && ((App) hBody).p instanceof App
