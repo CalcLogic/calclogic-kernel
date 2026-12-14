@@ -17,8 +17,14 @@ import org.calclogic.kernel.spi.InMemoryTheoryContext
 import org.calclogic.kernel.spi.KernelContextHolder
 import org.calclogic.kernel.spi.SymbolDef
 import org.calclogic.kernel.spi.TheoremRef
+import org.calclogic.kernel.tactic.Goal
+import org.calclogic.kernel.tactic.ProofSession
+import org.calclogic.kernel.tactic.RewriteEngine
+import org.calclogic.kernel.tactic.Tactics
+import org.calclogic.kernel.tactic.Tactics.andThen
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -254,6 +260,89 @@ class NewTheoriesExperimentTest {
             ).abstractEq(null)
             assertEquals(expected.traducBD(), proofCtT1.type().traducBD())
             assertFalse(proofCtT1.containsAnyHypothesis())
+        }
+    }
+
+    @Test
+    fun hoareTripleForSkipProvedWithMultiSortedTypesRwAndDeduction() {
+        val ctx = InMemoryTheoryContext(includeCoreDefaults = true)
+        ctx.hierarchy.addInclusion(1, 202)
+        // True multi-sorted Hoare Logic: Prog vs p!
+        ctx.registerSymbol(SymbolDef(3201, "Prog->p->p", "wp", 2, false, 3, 9, "\\text{wp}(%(na2), %(na1))", 202))
+        ctx.registerSymbol(SymbolDef(3202, "Prog", "\\mathbf{skip}", 0, false, 3, 3, "%(op)", 202))
+        ctx.registerSymbol(SymbolDef(3203, "p->Prog->p->p", "\\{\\cdot\\}\\cdot\\{\\cdot\\}", 3, false, 3, 8, "\\{%(na3)\\}~%(na2)~\\{%(na1)\\}", 202))
+
+        KernelContextHolder.withContext(ctx) {
+            val q = Var(113)
+            val p = Var(112)
+            val s = Var(116)
+            val wp = Const(3201, "c_{3201}", "Prog->p->p")
+            val skip = Const(3202, "c_{3202}", "Prog")
+            val triple = Const(3203, "c_{3203}", "p->Prog->p->p")
+            val imp = Const(2, "c_{2}", "p->p->p")
+
+            // WP.1: wp(skip, Q) = Q
+            val eqWp1 = App(App(Const(0, "=", "x0->x0->p"), q), App(App(wp, q), skip)).abstractEq(null)
+            val axWp1 = CombUtilities.getTerm("A^{${eqWp1.traducBD()}}", "u", ctx.symbols)!!
+
+            // WP.5: {P} S {Q} = (P => wp(S, Q))
+            val tripleTerm = App(App(App(triple, q), s), p)
+            val impWpTerm = App(App(imp, App(App(wp, q), s)), p)
+            val eqWp5 = App(App(Const(0, "=", "x0->x0->p"), impWpTerm), tripleTerm).abstractEq(null)
+            val axWp5 = CombUtilities.getTerm("A^{${eqWp5.traducBD()}}", "u", ctx.symbols)!!
+
+            // Goal: [{Q} skip {Q} = T]
+            val goalBody = App(App(App(triple, q), skip), q)
+            val goalTerm = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), goalBody).abstractEq(null)
+
+            // Prove {Q} skip {Q} via: rw [WP.5] ; rw [WP.1] ; intro (DE) ; assumption!
+            val session = ProofSession(Goal(goalTerm.toString(), theoryId = 202), ctx)
+            assertTrue(session.apply(RewriteEngine.rw(axWp5)))
+            assertTrue(session.apply(RewriteEngine.rw(axWp1)))
+            assertTrue(session.apply(Tactics.intro().andThen(Tactics.assumption())))
+            assertTrue(session.isComplete)
+
+            val proof = session.buildProof()
+            assertFalse(proof.containsAnyHypothesis())
+            assertEquals(goalTerm.traducBD(), proof.type().traducBD())
+        }
+    }
+
+    @Test
+    fun multiSortedLinearAlgebraSimplifiesUnitScalarAndZeroVectorInOneSimpCall() {
+        val ctx = InMemoryTheoryContext(includeCoreDefaults = true)
+        ctx.hierarchy.addInclusion(1, 203)
+        // True multi-sorted Linear Algebra: Scalar vs Vec!
+        ctx.registerSymbol(SymbolDef(3301, "Vec->Vec->Vec", "\\oplus", 2, true, 3, 6, "%(a2) %(op) %(a1)", 203))
+        ctx.registerSymbol(SymbolDef(3302, "Scalar->Vec->Vec", "\\odot", 2, true, 3, 7, "%(a2) %(op) %(a1)", 203))
+        ctx.registerSymbol(SymbolDef(3303, "Vec", "\\vec{0}", 0, false, 3, 3, "%(op)", 203))
+        ctx.registerSymbol(SymbolDef(3304, "Scalar", "1", 0, false, 3, 3, "%(op)", 203))
+
+        KernelContextHolder.withContext(ctx) {
+            val u = Var(116)
+            val vAdd = Const(3301, "c_{3301}", "Vec->Vec->Vec")
+            val sMul = Const(3302, "c_{3302}", "Scalar->Vec->Vec")
+            val zeroVec = Const(3303, "c_{3303}", "Vec")
+            val oneScalar = Const(3304, "c_{3304}", "Scalar")
+
+            // LA.2: u ⊕ 0_v = u
+            val eqLa2 = App(App(Const(0, "=", "x0->x0->p"), u), App(App(vAdd, zeroVec), u)).abstractEq(null)
+            val axLa2 = CombUtilities.getTerm("A^{${eqLa2.traducBD()}}", "u", ctx.symbols)!!
+
+            // LA.3: 1 ⊙ u = u
+            val eqLa3 = App(App(Const(0, "=", "x0->x0->p"), u), App(App(sMul, u), oneScalar)).abstractEq(null)
+            val axLa3 = CombUtilities.getTerm("A^{${eqLa3.traducBD()}}", "u", ctx.symbols)!!
+
+            // Goal: 1 ⊙ (u ⊕ 0_v) = u  -> solved automatically by simp([LA.2, LA.3])!
+            val goalLhs = App(App(sMul, App(App(vAdd, zeroVec), u)), oneScalar)
+            val goalTerm = App(App(Const(0, "=", "x0->x0->p"), u), goalLhs).abstractEq(null)
+
+            val session = ProofSession(Goal(goalTerm.toString(), theoryId = 203), ctx)
+            assertTrue(session.apply(RewriteEngine.simp(listOf(axLa2, axLa3))))
+            assertTrue(session.isComplete)
+            val proof = session.buildProof()
+            assertFalse(proof.containsAnyHypothesis())
+            assertEquals(goalTerm.traducBD(), proof.type().traducBD())
         }
     }
 }
