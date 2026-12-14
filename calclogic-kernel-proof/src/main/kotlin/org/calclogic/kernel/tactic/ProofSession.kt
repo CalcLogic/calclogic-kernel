@@ -92,6 +92,28 @@ class ProofSession(
         return true
     }
 
+    /**
+     * Moves open subgoal at [index] to the front (index 0) so the user can work on subgoals
+     * in any order (like Lean's `swap` / `pick_goal`), preserving exact proof assembly order.
+     */
+    fun focusGoal(index: Int): Boolean {
+        val current = history.last()
+        if (index <= 0 || index >= current.openGoals.size) return false
+        val reordered = listOf(current.openGoals[index]) +
+            current.openGoals.subList(0, index) +
+            current.openGoals.subList(index + 1, current.openGoals.size)
+        val prevValidator = current.validator
+        val reorderedValidator: (List<Term>) -> Term = { proofs ->
+            val picked = proofs.first()
+            val rest = proofs.drop(1)
+            val originalOrder = rest.subList(0, index) + listOf(picked) + rest.subList(index, rest.size)
+            prevValidator(originalOrder)
+        }
+        history.addLast(Frame(reordered, reorderedValidator, current.usedSorry))
+        lastError = null
+        return true
+    }
+
     /** Assembles the final kernel-verified [Term] once [isComplete] is true. */
     fun buildProof(): Term {
         check(isComplete) { "Cannot build proof while ${openGoals.size} goal(s) remain open" }

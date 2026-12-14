@@ -1,14 +1,20 @@
 package org.calclogic.kernel.tactic
 
 import org.calclogic.kernel.lambdacalculo.App
+import org.calclogic.kernel.lambdacalculo.Bracket
 import org.calclogic.kernel.lambdacalculo.Const
+import org.calclogic.kernel.lambdacalculo.Sust
 import org.calclogic.kernel.lambdacalculo.Term
 import org.calclogic.kernel.lambdacalculo.TypeVerificationException
 import org.calclogic.kernel.lambdacalculo.TypedA
 import org.calclogic.kernel.lambdacalculo.TypedApp
 import org.calclogic.kernel.lambdacalculo.TypedD
 import org.calclogic.kernel.lambdacalculo.TypedH
+import org.calclogic.kernel.lambdacalculo.TypedI
+import org.calclogic.kernel.lambdacalculo.TypedL
+import org.calclogic.kernel.lambdacalculo.TypedM
 import org.calclogic.kernel.lambdacalculo.TypedS
+import org.calclogic.kernel.lambdacalculo.Var
 import org.calclogic.kernel.parse.CombUtilities
 import org.calclogic.kernel.proof.DeductionMethodImpl
 import org.calclogic.kernel.spi.KernelContextHolder
@@ -95,11 +101,12 @@ object Tactics {
         KernelContextHolder.withContext(ctx) {
             val goalTerm = parseGoal(goal.targetStatement, user, ctx)
                 ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
-            val goalNorm = goalTerm.traducBD()
 
             for ((idx, hypStr) in goal.localHypotheses.withIndex()) {
                 val hypTerm = parseGoal(hypStr, user, ctx) ?: continue
-                if (hypTerm.traducBD() == goalNorm) {
+                // Compare exact structure preserving free-variable identities (do NOT use traducBD,
+                // which would falsely equate [p = T] with [q = T]!)
+                if (hypTerm == goalTerm) {
                     val label = "H${idx + 1}"
                     val leaf = TypedH(hypTerm, label)
                     return@withContext TacticResult.Success(
@@ -184,7 +191,294 @@ object Tactics {
     }
 
     /**
-     * `sorry`: explicitly marks the current goal as an unfinished proof-sketch hole.
+     * `startFromLeft` (`SL`): composable one-sided proof entry point.
+     *
+     * - If the goal is `[P = true]` (`c_{8}`), reduces it to `[P = T]` via `M_3` (`S A^{= T c_{8}}`),
+     *   enabling any second proof method (e.g. `intro()` / `DE`, `assumption()`, `directEquivalence()`)
+     *   to be chosen immediately after Starting from One Side!
+     * - If the goal is a general equality `[L = R]`, keeps `[L = R]` focused on `L` for `rw`/`simp`/`trans`.
+     */
+    fun startFromLeft(user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            val goalTerm = parseGoal(goal.targetStatement, user, ctx)
+                ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
+            if (goalTerm !is App || goalTerm.p !is App || (goalTerm.p as App).p !is Const ||
+                ((goalTerm.p as App).p as Const).id != 0
+            ) {
+                return@withContext TacticResult.Failure("startFromLeft requires an equality goal [L = R]", goal.targetStatement)
+            }
+            val lhs = goalTerm.q.body()
+            val rhs = (goalTerm.p as App).q.body()
+            if (rhs is Const && rhs.id == 8) {
+                // [P = true] -> subgoal [P = T], validated via (subProof (S A^{= T c_{8}}))
+                val truthGoal = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), lhs).abstractEq(null)
+                val subgoal = goal.copy(targetStatement = truthGoal.toString())
+                TacticResult.Success(
+                    subgoals = listOf(subgoal),
+                    validate = { subProofs ->
+                        KernelContextHolder.withContext(ctx) {
+                            val tEqTrue = CombUtilities.getTerm("(S A^{= T c_{8}})", user, ctx.symbols)!!
+                            TypedApp(subProofs.single(), tEqTrue)
+                        }
+                    }
+                )
+            } else {
+                TacticResult.Success(subgoals = listOf(goal), validate = { it.single() })
+            }
+        }
+    }
+
+    /**
+     * `startFromRight` (`SR`): flips `[L = R]` to `[R = L]` via `symmetry` and invokes [startFromLeft].
+     */
+    fun startFromRight(user: String = "lcf"): Tactic<Term> =
+        symmetry(user).andThen(startFromLeft(user))
+
+    /**
+     * `directEquivalence` (`DS` on propositional equalities):
+     * Transforms an equality goal `[P =_0 Q]` into `[ (P ≡ Q) = T ]` using Metatheorem 4 ([TypedM] id=4),
+     * enabling Direct Method proofs on propositional equivalences.
+     */
+    fun directEquivalence(user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            val goalTerm = parseGoal(goal.targetStatement, user, ctx)
+                ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
+            if (goalTerm !is App || goalTerm.p !is App || (goalTerm.p as App).p !is Const ||
+                ((goalTerm.p as App).p as Const).id != 0
+            ) {
+                return@withContext TacticResult.Failure("directEquivalence requires an equality goal [P = Q]", goal.targetStatement)
+            }
+            val lhs = goalTerm.q.body()
+            val rhs = (goalTerm.p as App).q.body()
+            if (rhs.containT()) {
+                return@withContext TacticResult.Failure("Goal is already a truth judgment [P = T]", goal.targetStatement)
+            }
+            val equivExpr = App(App(Const(1, "c_{1}", "p->p->p"), rhs), lhs)
+            val truthGoal = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), equivExpr).abstractEq(null)
+            val subgoal = goal.copy(targetStatement = truthGoal.toString())
+            TacticResult.Success(
+                subgoals = listOf(subgoal),
+                validate = { subProofs ->
+                    KernelContextHolder.withContext(ctx) {
+                        TypedM(4, 1, subProofs.single(), goalTerm.traducBD().toString(), user)
+                    }
+                }
+            )
+        }
+    }
+
+    /**
+     * `rfl`: closes any reflexive propositional equality `[P =_0 P]` or `[P ≡ P = T]`
+     * purely from core axioms (`p ≡ p = true` + `M_4`) without introducing extra axioms.
+     */
+    fun rfl(user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            val goalTerm = parseGoal(goal.targetStatement, user, ctx)
+                ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
+            if (goalTerm !is App || goalTerm.p !is App || (goalTerm.p as App).p !is Const ||
+                ((goalTerm.p as App).p as Const).id != 0
+            ) {
+                return@withContext TacticResult.Failure("rfl requires an equality goal", goal.targetStatement)
+            }
+            val lhs = goalTerm.q.body()
+            val rhs = (goalTerm.p as App).q.body()
+
+            // Case 1: [P =_0 P] (meta-equality of identical propositional terms)
+            if (!rhs.containT() && lhs.traducBD() == rhs.traducBD()) {
+                val pEqTrue = CombUtilities.getTerm(
+                    "I^{[x_{113}:=$lhs]} A^{= (\\Phi_{(b,)} c_{1}) (\\Phi_{K} c_{8})}",
+                    user,
+                    ctx.symbols
+                ) ?: return@withContext TacticResult.Failure("Cannot construct reflexivity axiom instance")
+                val trueEqT = CombUtilities.getTerm("A^{= T c_{8}}", user, ctx.symbols)!!
+                val equivIsT = TypedApp(pEqTrue, trueEqT) // equanimity: [true = (P ≡ P)] + [true = T] -> [(P ≡ P) = T]
+                val proof = TypedM(4, 1, equivIsT, goalTerm.traducBD().toString(), user) // [P =_0 P]
+                return@withContext TacticResult.Success(subgoals = emptyList(), validate = { proof })
+            }
+
+            // Case 2: [(P ≡ P) = T]
+            if (rhs.containT() && lhs is App && lhs.p is App && (lhs.p as App).p is Const &&
+                ((lhs.p as App).p as Const).id == 1 && lhs.q.traducBD() == (lhs.p as App).q.traducBD()
+            ) {
+                val pExpr = lhs.q
+                val pEqTrue = CombUtilities.getTerm(
+                    "I^{[x_{113}:=$pExpr]} A^{= (\\Phi_{(b,)} c_{1}) (\\Phi_{K} c_{8})}",
+                    user,
+                    ctx.symbols
+                ) ?: return@withContext TacticResult.Failure("Cannot construct reflexivity axiom instance")
+                val trueEqT = CombUtilities.getTerm("A^{= T c_{8}}", user, ctx.symbols)!!
+                val proof = TypedApp(pEqTrue, trueEqT)
+                return@withContext TacticResult.Success(subgoals = emptyList(), validate = { proof })
+            }
+
+            TacticResult.Failure("rfl: sides are not identical", "lhs=$lhs, rhs=$rhs")
+        }
+    }
+
+    /**
+     * `introConj`: splits a conjunctive antecedent `[(H1 ∧ H2) => Q = T]` using Shunting (`3.65`)
+     * and introduces both `H1` and `H2` as separate local hypotheses.
+     */
+    fun introConj(user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            try {
+                val goalTerm = parseGoal(goal.targetStatement, user, ctx)
+                    ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
+                val body = (goalTerm as? App)?.q?.body() as? App
+                    ?: return@withContext TacticResult.Failure("Goal is not an implication", goal.targetStatement)
+                val mainOp = ((body.p as? App)?.p as? Const)?.id
+                if (mainOp != 2) {
+                    return@withContext TacticResult.Failure("introConj requires implication (c_{2})", goal.targetStatement)
+                }
+                val ant = body.q as? App
+                val antOp = ((ant?.p as? App)?.p as? Const)?.id
+                if (antOp != 5) {
+                    return@withContext TacticResult.Failure("Antecedent is not a conjunction (c_{5})", goal.targetStatement)
+                }
+                val h1 = ant.q
+                val h2 = (ant.p as App).q
+                val qBody = (body.p as App).q
+
+                val h1Eq = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), h1).abstractEq(null)
+                val h2Eq = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), h2).abstractEq(null)
+                val qEq = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), qBody).abstractEq(null)
+
+                val subgoal = Goal(
+                    targetStatement = qEq.toString(),
+                    localHypotheses = goal.localHypotheses + h1Eq.toString() + h2Eq.toString(),
+                    theoryId = goal.theoryId
+                )
+
+                TacticResult.Success(
+                    subgoals = listOf(subgoal),
+                    validate = { subProofs ->
+                        KernelContextHolder.withContext(ctx) {
+                            val sub = subProofs.single()
+                            val d2 = TypedD(h2Eq, sub, user, ctx.symbols)   // [H2 => Q = T]
+                            val d1 = TypedD(h1Eq, d2, user, ctx.symbols)    // [H1 => (H2 => Q) = T]
+                            // Shunting (3.65): [(H1 /\ H2 => Q) = (H1 => (H2 => Q))]
+                            // Match automatically via RewriteEngine so variable ordering is never hardcoded.
+                            val axShunt = CombUtilities.getTerm(
+                                "A^{= (\\Phi_{bb} (\\Phi_{bbb} \\Phi_{b} c_{2}) c_{2}) (\\Phi_{cbbb} c_{5} \\Phi_{bb} \\Phi_{bb} c_{2})}",
+                                user,
+                                ctx.symbols
+                            )!!
+                            val d1Lhs = (d1.type() as App).q.body()
+                            val rwMatch = RewriteEngine.findRewrite(d1Lhs, axShunt, reverse = true, user = user, ctx = ctx)
+                                ?: RewriteEngine.findRewrite(d1Lhs, axShunt, reverse = false, user = user, ctx = ctx)
+                                ?: throw IllegalStateException("Shunting axiom failed to match $d1Lhs")
+                            val res = TypedApp(rwMatch.stepProof, d1)
+                            if (DeductionMethodImpl.isEquivTrueGoal(goalTerm)) {
+                                TypedApp(res, CombUtilities.getTerm("(S A^{= T c_{8}})", user, ctx.symbols)!!)
+                            } else {
+                                res
+                            }
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+                TacticResult.Failure("introConj failed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** `intros`: repeatedly introduces conjunctive and simple implications (`repeat(introConj <|> intro)`). */
+    fun intros(user: String = "lcf"): Tactic<Term> = repeat(introConj(user).orElse(intro(user)))
+
+    /**
+     * `have(lemmaStatement)`: Lean-style local lemma without polluting the global theorem library.
+     *
+     * Given goal `[Q = T]` and a lemma `[P = T]`:
+     * - Subgoal 1: prove `[P = T]` under the current local hypotheses.
+     * - Subgoal 2: prove `[Q = T]` with `[P = T]` added to `localHypotheses`.
+     *
+     * The validator discharges `P` via [TypedD] + Leibniz substitution `[P = true]` + `3.73 (true => Q = Q)`,
+     * yielding a 100% TCB-verified proof of `[Q = T]` with zero leaked hypotheses.
+     */
+    fun have(lemmaStatement: String, user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            val goalTerm = parseGoal(goal.targetStatement, user, ctx)
+                ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
+            val lemmaTerm = parseGoal(lemmaStatement, user, ctx)
+                ?: return@withContext TacticResult.Failure("Cannot parse lemma statement", lemmaStatement)
+
+            if (goalTerm !is App || !(goalTerm.p as App).q.containT()) {
+                return@withContext TacticResult.Failure("have requires a truth goal [Q = T]", goal.targetStatement)
+            }
+            if (lemmaTerm !is App || !(lemmaTerm.p as App).q.containT()) {
+                return@withContext TacticResult.Failure("have lemma must be a truth judgment [P = T]", lemmaStatement)
+            }
+
+            val qBody = goalTerm.q.body()
+            val sg1 = Goal(lemmaTerm.toString(), goal.localHypotheses, goal.theoryId)
+            val sg2 = Goal(goal.targetStatement, goal.localHypotheses + lemmaTerm.toString(), goal.theoryId)
+
+            TacticResult.Success(
+                subgoals = listOf(sg1, sg2),
+                validate = { subProofs ->
+                    KernelContextHolder.withContext(ctx) {
+                        val pProof = subProofs[0] // [P = T]
+                        val qGivenP = subProofs[1] // [Q = T] using TypedH(lemmaTerm)
+                        val dProof = TypedD(lemmaTerm, qGivenP, user, ctx.symbols) // [P => Q = T]
+                        val tEqTrue = CombUtilities.getTerm("(S A^{= T c_{8}})", user, ctx.symbols)!!
+                        val pTrue = TypedApp(pProof, tEqTrue) // [P = true]
+                        val z = Var(122)
+                        val leibniz = TypedL(Bracket(z, App(App(Const(2, "c_{2}", "p->p->p"), qBody), z)))
+                        val impEqTrueImp = TypedApp(leibniz, pTrue) // [(P => Q) = (true => Q)]
+                        val trueImpIsT = TypedApp(impEqTrueImp, dProof) // equanimity: [(P => Q) = (true => Q)] + [(P => Q) = T] -> [(true => Q) = T]
+                        // 3.73: [(true => Q) = Q] (LHS is true => Q, RHS is Q)
+                        val ax373 = CombUtilities.getTerm(
+                            "I^{[x_{112}:=$qBody]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{2})}",
+                            user,
+                            ctx.symbols
+                        )!!
+                        TypedApp(ax373, trueImpIsT) // [Q = T]
+                    }
+                }
+            )
+        }
+    }
+
+    /**
+     * `trans(middleExpr)`: Lean-style transitivity / `calc` step.
+     * Splits an equality goal `[L = R]` into `[L = M]` and `[M = R]`, combined by `TypedApp`.
+     */
+    fun trans(middleExpr: String, user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            val goalTerm = parseGoal(goal.targetStatement, user, ctx)
+                ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
+            if (goalTerm !is App || goalTerm.p !is App || (goalTerm.p as App).p !is Const ||
+                ((goalTerm.p as App).p as Const).id != 0
+            ) {
+                return@withContext TacticResult.Failure("trans requires an equality goal [L = R]", goal.targetStatement)
+            }
+            val midTerm = CombUtilities.getTerm(middleExpr, user, ctx.symbols)
+                ?: return@withContext TacticResult.Failure("Cannot parse middle expression", middleExpr)
+
+            val lhs = goalTerm.q.body()
+            val rhs = (goalTerm.p as App).q.body()
+            val eq1 = App(App(Const(0, "=", "x0->x0->p"), midTerm), lhs).abstractEq(null)
+            val eq2 = App(App(Const(0, "=", "x0->x0->p"), rhs), midTerm).abstractEq(null)
+            TacticResult.Success(
+                subgoals = listOf(goal.copy(targetStatement = eq1.toString()), goal.copy(targetStatement = eq2.toString())),
+                validate = { subProofs ->
+                    KernelContextHolder.withContext(ctx) {
+                        TypedApp(subProofs[0], subProofs[1])
+                    }
+                }
+            )
+        }
+    }
+
+    /**
+     * `trivial`: quick automatic closer trying `assumption`, `rfl`, or `intros ; assumption`.
+     */
+    fun trivial(user: String = "lcf"): Tactic<Term> =
+        assumption(user)
+            .orElse(rfl(user))
+            .orElse(intros(user).andThen(assumption(user)))
+
+    /** `sorry`: explicitly marks the current goal as an unfinished proof-sketch hole.
      * Preserves soundness by embedding a `TypedH(..., "SORRY")` marker so the kernel
      * always knows the resulting proof is incomplete (`containsAnyHypothesis() == true`).
      */

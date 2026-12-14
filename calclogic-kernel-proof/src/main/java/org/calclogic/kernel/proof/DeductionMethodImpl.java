@@ -71,6 +71,17 @@ public class DeductionMethodImpl extends GenericProofMethodImpl implements Deduc
         return "Assuming $" + hypLatex + "$, the following must be proved:<br>" + statement + "Sub Proof:<br>";
     }
 
+    /**
+     * Returns true when `formulaBeingProved` has the form `[P = c_{8}]` (i.e. `P ≡ true`).
+     */
+    public static boolean isEquivTrueGoal(Term formulaBeingProved) {
+        if (!(formulaBeingProved instanceof App) || !(((App) formulaBeingProved).p instanceof App)) {
+            return false;
+        }
+        Term rhs = ((App) ((App) formulaBeingProved).p).q.body();
+        return rhs instanceof Const && ((Const) rhs).getId() == 8;
+    }
+
     @Override
     public Term finishedLinearRecursiveMethodProof(String user, Term formulaBeingProved, Term proof) {
         try {
@@ -78,6 +89,7 @@ public class DeductionMethodImpl extends GenericProofMethodImpl implements Deduc
             Term dProof = new TypedD(hypEq, proof, user, TypedA.symbols());
 
             int opId = mainOperatorId(formulaBeingProved);
+            Term result = dProof;
             if (opId == 3) {
                 // Convert [H => Q = T] to [Q <= H = T] via [p <= q = q => p]
                 Term body = ((App) formulaBeingProved).q.body();
@@ -96,9 +108,14 @@ public class DeductionMethodImpl extends GenericProofMethodImpl implements Deduc
                 terms.add(hBody);
                 Term inst = new TypedApp(new TypedI(new Sust(vars, terms)), ax); // [Q <= H = H => Q]
                 Term sym = new TypedApp(new TypedS(), inst);                      // [H => Q = Q <= H]
-                return new TypedApp(sym, dProof);                                 // [Q <= H = T]
+                result = new TypedApp(sym, dProof);                               // [Q <= H = T]
             }
-            return dProof;
+            if (isEquivTrueGoal(formulaBeingProved)) {
+                // Wrap [P = T] with (S A^{= T c_{8}}) to yield [P = c_{8}] (i.e. P ≡ true)
+                Term tEqTrue = CombUtilities.getTerm("(S A^{= T c_{8}})", user, TypedA.symbols());
+                result = new TypedApp(result, tEqTrue);
+            }
+            return result;
         } catch (TypeVerificationException e) {
             Logger.getLogger(DeductionMethodImpl.class.getName()).log(Level.SEVERE, null, e);
         }
@@ -115,8 +132,17 @@ public class DeductionMethodImpl extends GenericProofMethodImpl implements Deduc
         if (proof instanceof TypedD) {
             return ((TypedD) proof).getSubProof();
         }
-        if (proof instanceof TypedApp && ((TypedApp) proof).q instanceof TypedD) {
-            return ((TypedD) ((TypedApp) proof).q).getSubProof();
+        if (proof instanceof TypedApp) {
+            TypedApp app = (TypedApp) proof;
+            if (app.q instanceof TypedD) {
+                return ((TypedD) app.q).getSubProof();
+            }
+            if (app.p instanceof TypedD) {
+                return ((TypedD) app.p).getSubProof();
+            }
+            if (app.p instanceof TypedApp && ((TypedApp) app.p).q instanceof TypedD) {
+                return ((TypedD) ((TypedApp) app.p).q).getSubProof();
+            }
         }
         return proof;
     }
