@@ -46,6 +46,26 @@ class ComposableMethodsAndTacticsTest {
     }
 
     @Test
+    fun `proves true equiv (p implies p) using Starting from Right (SR) followed by Deduction (DE)`() {
+        KernelContextHolder.withContext(ctx) {
+            val p = Var(112)
+            val pImpP = App(App(Const(2, "c_{2}", "p->p->p"), p), p)
+            // [true = (p => p)]: LHS is c_{8} (true), RHS is p => p
+            val goalTerm = App(App(Const(0, "=", "x0->x0->p"), pImpP), Const(8, "c_{8}", "p")).abstractEq(null)
+
+            val session = ProofSession(Goal(goalTerm.toString(), theoryId = 1), ctx)
+            assertTrue(session.apply(Tactics.startFromRight("t")), "SR should flip [true = (p => p)] and reduce to [p => p = T]")
+            assertTrue(session.apply(Tactics.intro("t")), "DE should be selectable immediately after SR!")
+            assertTrue(session.apply(Tactics.assumption("t")), "assumption should close [p = T] from H1")
+            assertTrue(session.isComplete)
+
+            val proof = session.buildProof()
+            assertFalse(proof.containsAnyHypothesis(), "No undischarged hypotheses may remain")
+            assertEquals(goalTerm.traducBD(), proof.type().traducBD())
+        }
+    }
+
+    @Test
     fun `proves p implies p equiv true directly with DE without SL`() {
         KernelContextHolder.withContext(ctx) {
             val p = Var(112)

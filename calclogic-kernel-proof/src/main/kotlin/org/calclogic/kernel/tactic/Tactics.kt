@@ -176,7 +176,7 @@ object Tactics {
                 return@withContext TacticResult.Failure("Cannot apply symmetry to a truth judgment [P = T]")
             }
             val flipped = App(App(Const(0, "=", "x0->x0->p"), lhs), rhs).abstractEq(null)
-            val subgoal = goal.copy(targetStatement = flipped.traducBD().toString())
+            val subgoal = goal.copy(targetStatement = flipped.toString())
             TacticResult.Success(
                 subgoals = listOf(subgoal),
                 validate = { subProofs ->
