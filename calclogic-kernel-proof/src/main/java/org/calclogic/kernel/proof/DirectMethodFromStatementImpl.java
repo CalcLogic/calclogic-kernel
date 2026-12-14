@@ -76,21 +76,11 @@ public class DirectMethodFromStatementImpl extends StartingFromLeftMethodImpl im
                 Term expr, Term initialExpr, Term finalExpr) throws TypeVerificationException
     {
         // Case when we started from the theorem being proved
-        Term rawFormula = formulaBeingProved;
-        Term rhsGoal = ((App)((App)rawFormula).p).q.body();
-        boolean isEqualityGoal = !rhsGoal.containT();
         formulaBeingProved = ((App)formulaBeingProved).q.body();
         finalExpr = finalExpr.body();
         initialExpr = initialExpr.body();
 
-        // Direct Method on a propositional equivalence goal [P =_0 Q]:
-        // if the user started from (P ≡ Q) and reached a proved theorem, wrap [(P ≡ Q) = T] with M_4 to close [P =_0 Q].
-        Term equivStart = isEqualityGoal
-                ? new App(new App(new Const(1, "c_{1}", false, 1, 1), rhsGoal), formulaBeingProved)
-                : null;
-        boolean startedFromEquiv = isEqualityGoal && equivStart.traducBD().equals(initialExpr.traducBD());
-
-        if(formulaBeingProved.traducBD().equals(initialExpr.traducBD()) || startedFromEquiv) {
+        if(formulaBeingProved.traducBD().equals(initialExpr.traducBD())) {
             // List of theorems solved by the user. We examine them to check if the current proof already reached one 
             List<TheoremRef> resuelves = TheoremRegistry.findAllProved(null);
             Term theorem; //, mt;
@@ -127,11 +117,7 @@ public class DirectMethodFromStatementImpl extends StartingFromLeftMethodImpl im
                     }
                 }
                 if (equanimityExpr != null){
-                    Term closed = new TypedApp(new TypedApp(new TypedS(proof.type()), proof), equanimityExpr);
-                    if (startedFromEquiv) {
-                        return new TypedM(4, 1, closed, rawFormula.traducBD().toString(), username);
-                    }
-                    return closed;
+                    return new TypedApp(new TypedApp(new TypedS(proof.type()), proof), equanimityExpr);
                 }
             }
         }
