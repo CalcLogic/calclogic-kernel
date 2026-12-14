@@ -63,19 +63,24 @@ data class SymbolDef @JvmOverloads constructor(
         fun joinTipo(tipos: Array<String>): String {
             var tipo = ""
             for (raw in tipos) {
-                val t = if (raw.length > 1) "($raw)" else raw
+                val t = if (raw.contains("->")) "($raw)" else raw
                 tipo = if (tipo.isEmpty()) t else "$tipo->$t"
             }
             return tipo
         }
 
+        private fun isTypeVar(s: String): Boolean =
+            s.length >= 2 && s[0] == 'x' && s.substring(1).all { it.isDigit() }
+
         @JvmStatic
         @Throws(TypeVerificationException::class)
         fun matchTipo(tipo1: String, tipo2: String): String {
-            if (tipo1 == "*") return tipo2
-            if (tipo2 == "*") return tipo1
+            if (tipo1 == "*" || isTypeVar(tipo1)) return tipo2
+            if (tipo2 == "*" || isTypeVar(tipo2)) return tipo1
             if (tipo1 == tipo2) return tipo1
-            if (tipo1.length == 1 && tipo2.length == 1 && tipo1 != tipo2) {
+            val isAtom1 = !tipo1.contains("->")
+            val isAtom2 = !tipo2.contains("->")
+            if (isAtom1 && isAtom2 && tipo1 != tipo2) {
                 throw TypeVerificationException(KernelError.TypeMismatch(tipo2, tipo1))
             }
             val t1 = splitTipo(tipo1)
