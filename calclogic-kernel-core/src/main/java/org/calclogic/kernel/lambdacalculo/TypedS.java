@@ -13,9 +13,12 @@ public class TypedS extends Const implements TypedTerm{
     
     private Term simetry_;
     
-    public TypedS(Term simetry) throws TypeVerificationException, ClassCastException
+    public TypedS(Term simetry) throws TypeVerificationException
     {
         super("S");
+        if (!(simetry instanceof App) || !(((App)simetry).p instanceof App) || !(((App)((App)simetry).p).p instanceof Const)) {
+            throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.NotAnEquality(String.valueOf(simetry)));
+        }
         String con = ((Const)((App)((App)simetry).p).p).getCon().trim();
         int id = ((Const)((App)((App)simetry).p).p).getId();
         if (!con.equals("="))

@@ -1250,6 +1250,7 @@ public class App extends Term{
                 "Symbol c_{" + cid + "} (" + type_c + ")", type_c_split.length - 1, args.size(), String.valueOf(this)));
         }
         
+        HashMap<String, String> typeVarBindings = new HashMap<>();
         if (cid == 0) {
             String t1 = args.get(0).getType(D2, SymbolRegistry);
             String t2 = args.get(1).getType(D2, SymbolRegistry);
@@ -1258,8 +1259,9 @@ public class App extends Term{
         else {
             int i = 0;
             for (Term arg: args) {
-                String param_type = type_c_split[i];
-                arg.checkType(D2, SymbolRegistry, param_type);
+                String param_type = SymbolDef.substituteTypeVars(type_c_split[i], typeVarBindings);
+                String actual = arg.checkType(D2, SymbolRegistry, param_type);
+                SymbolDef.bindTypeVars(type_c_split[i], actual, typeVarBindings);
                 i++;
             }
         }
@@ -1271,7 +1273,7 @@ public class App extends Term{
             D.putAll(D2);
         }
         
-        return type_c_split[type_c_split.length-1];
+        return SymbolDef.substituteTypeVars(type_c_split[type_c_split.length-1], typeVarBindings);
     }
     
     private Term toFunApp(SymbolRegistry s) {

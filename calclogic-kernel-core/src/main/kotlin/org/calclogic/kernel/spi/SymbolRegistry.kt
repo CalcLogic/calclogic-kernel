@@ -72,6 +72,42 @@ data class SymbolDef @JvmOverloads constructor(
         private fun isTypeVar(s: String): Boolean =
             s.length >= 2 && s[0] == 'x' && s.substring(1).all { it.isDigit() }
 
+        /**
+         * Substitutes bound polymorphic type variables (e.g. `x0 -> Scalar`) inside a type signature.
+         */
+        @JvmStatic
+        fun substituteTypeVars(tipo: String, bindings: Map<String, String>): String {
+            if (bindings.isEmpty()) return tipo
+            if (!tipo.contains("->")) {
+                return bindings[tipo] ?: tipo
+            }
+            val parts = splitTipo(tipo)
+            val replaced = parts.map { substituteTypeVars(it, bindings) }.toTypedArray()
+            return joinTipo(replaced)
+        }
+
+        /**
+         * Records bindings for polymorphic type variables (`x0`, `x1`, ...) by unifying [pattern] with [actual].
+         * Concrete sorts (`Scalar`, `Vec`, `p`, `t`, ...) are never bound; `*` does not bind a concrete sort.
+         */
+        @JvmStatic
+        fun bindTypeVars(pattern: String, actual: String, bindings: MutableMap<String, String>) {
+            if (actual == "*" || isTypeVar(actual)) return
+            if (isTypeVar(pattern)) {
+                bindings.putIfAbsent(pattern, actual)
+                return
+            }
+            if (pattern.contains("->") && actual.contains("->")) {
+                val pParts = splitTipo(pattern)
+                val aParts = splitTipo(actual)
+                if (pParts.size == aParts.size) {
+                    for (i in pParts.indices) {
+                        bindTypeVars(pParts[i], aParts[i], bindings)
+                    }
+                }
+            }
+        }
+
         @JvmStatic
         @Throws(TypeVerificationException::class)
         fun matchTipo(tipo1: String, tipo2: String): String {
