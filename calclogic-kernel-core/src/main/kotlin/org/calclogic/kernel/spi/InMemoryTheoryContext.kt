@@ -39,13 +39,45 @@ class InMemoryTheoryContext @JvmOverloads constructor(
             return symbolMap.values.filter { it.theoryId in visible }
         }
 
-        override fun isSymmetAssociaBinaOpWithIdentity(id: Int): Boolean = id in symAssocIdOps
+        override fun isSymmetAssociaBinaOpWithIdentity(id: Int): Boolean =
+            id == 4 || id == 5 || id in symAssocIdOps
 
-        override fun isIdentityOfOp(identityId: Int, opId: Int): Boolean =
-            identityOfOp[opId]?.contains(identityId) == true
+        override fun isIdentityOfOp(identityId: Int, opId: Int): Boolean {
+            if (opId == 4) return identityId == 9
+            if (opId == 5) return identityId == 8
+            return identityOfOp[opId]?.contains(identityId) == true
+        }
 
         override fun getAllTransitiveOps(): List<SymbolDef> =
             transitiveOps.mapNotNull { symbolMap[it] }
+
+        override fun isTransitiveOp(opId: Int): String {
+            val transTheorems = byPureCombinator[PURE_TRANSITIVITY] ?: emptyList()
+            for (t in transTheorems) {
+                if (t.constList.size == 1 && t.constList[0] == opId) {
+                    return "ec_{$opId}"
+                }
+            }
+            val symTheorems = byPureCombinator[PURE_SYMMETRY_DUAL] ?: emptyList()
+            for (t in symTheorems) {
+                if (t.constList.size == 2) {
+                    if (t.constList[1] == opId) return "ic_{${t.constList[0]}}"
+                    if (t.constList[0] == opId) return "sc_{${t.constList[1]}}"
+                }
+            }
+            return "n"
+        }
+
+        override fun isSymetric(opId: Int): String {
+            val symTheorems = byPureCombinator[PURE_SYMMETRY_DUAL] ?: emptyList()
+            for (t in symTheorems) {
+                if (t.constList.size == 2) {
+                    if (t.constList[1] == opId) return "yc_{${t.constList[0]}}"
+                    if (t.constList[0] == opId) return "sc_{${t.constList[1]}}"
+                }
+            }
+            return symmetricOpMap[opId]?.let { "sc_{$it}" } ?: "n"
+        }
 
         override fun getSymmetricOp(opId: Int): SymbolDef? =
             symmetricOpMap[opId]?.let { symbolMap[it] }
@@ -121,6 +153,13 @@ class InMemoryTheoryContext @JvmOverloads constructor(
             byPureCombinator.getOrPut(theorem.pureCombinator) { mutableListOf() }.add(theorem)
         }
         return this
+    }
+
+    companion object {
+        private const val PURE_TRANSITIVITY =
+            "= (\\Phi_{K} (\\Phi_{K} (\\Phi_{K} (\\Phi_{K} T)))) (\\Phi_{((bb,),)} (\\Phi_{(cccbb,b)} c_{2} \\Phi_{b(bb,cb)} c_{5}) \\Phi_{c(ccbbb,)})"
+        private const val PURE_SYMMETRY_DUAL =
+            "= (\\Phi_{bb} \\Phi_{K} (\\Phi_{bb} \\Phi_{b})) (\\Phi_{K} (\\Phi_{cb} \\Phi_{cb} \\Phi_{cb}))"
     }
 
     fun registerAbbreviation(abbrev: AbbreviationDef): InMemoryTheoryContext {
