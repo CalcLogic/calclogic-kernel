@@ -5,6 +5,7 @@
  */
 package org.calclogic.kernel.lambdacalculo;
 
+import java.util.ArrayList;
 import org.calclogic.kernel.parse.CombUtilities;
 
 /**
@@ -28,10 +29,11 @@ public class TypedM extends TypedA implements TypedTerm {
         else{
             //A_ = new TypedA(type, variables_, nSt_, combDBType_);
             Term lambType = super.type(); //A_.type();
-            String arg2 = ((App)lambType).q.body().toString();
+            Term arg2Term = ((App)lambType).q.body();
+            String arg2 = arg2Term.toString();
             Term aux = CombUtilities.getTerm("L^{\\lambda x_{122}. c_{"+opId+"} x_{122} ("+arg2+")}",user, TypedA.symbols());
             aux = new TypedApp(aux,new TypedA(type, variables_, nSt_, combDBType_));
-            proof_ = CombUtilities.getTerm("I^{[x_{113}:="+arg2+"]} A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", user, TypedA.symbols());
+            proof_ = instantiateUnaryReflexivity("A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", arg2Term, user);
             proof_ = new TypedApp(aux,proof_);
         }
     }
@@ -46,10 +48,11 @@ public class TypedM extends TypedA implements TypedTerm {
         else{
             //A_ = new TypedA(type, variables_, nSt_, combDBType_);
             Term lambType = super.type(); //A_.type();
-            String arg2 = ((App)lambType).q.body().toString();
+            Term arg2Term = ((App)lambType).q.body();
+            String arg2 = arg2Term.toString();
             Term aux = CombUtilities.getTerm("L^{\\lambda x_{122}. c_{"+opId+"} x_{122} ("+arg2+")}",user, TypedA.symbols());
             aux = new TypedApp(aux,new TypedA(type, variables_, nSt_, combDBType_));
-            proof_ = CombUtilities.getTerm("I^{[x_{113}:="+arg2+"]} A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", user, TypedA.symbols());
+            proof_ = instantiateUnaryReflexivity("A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", arg2Term, user);
             proof_ = new TypedApp(aux,proof_);          
         }
     }
@@ -91,13 +94,17 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
         if (id == 1 || id == 2) {
             // A_ = ((TypedA)proof);
             Term lambType = super.type();
-            String arg2 = ((App)lambType).q.body().toString();
+            Term arg2Term = ((App)lambType).q.body();
+            String arg2 = arg2Term.toString();
             Term aux = CombUtilities.getTerm("L^{\\lambda x_{122}. c_{"+opId+"} x_{122} ("+arg2+")}",user, TypedA.symbols());
             aux = new TypedApp(aux,proof);
             if (id == 1)
-               proof_ = CombUtilities.getTerm("I^{[x_{113}:="+arg2+"]} A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", user, TypedA.symbols());
+               proof_ = instantiateUnaryReflexivity("A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", arg2Term, user);
             else                                                           
-               proof_ = CombUtilities.getTerm("I^{[x_{113}:="+arg2+"]} A^{= (\\Phi_{(b,)} c_{"+opId+"}) (\\Phi_{K} c_{8})} A^{= T c_{8}}", user, TypedA.symbols());
+               proof_ = new TypedApp(
+                   instantiateUnaryReflexivity("A^{= (\\Phi_{(b,)} c_{"+opId+"}) (\\Phi_{K} c_{8})}", arg2Term, user),
+                   CombUtilities.getTerm("A^{= T c_{8}}", user, TypedA.symbols())
+               );
             
             proof_ = new TypedApp(aux,proof_);
         }
@@ -126,10 +133,11 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
         }
         else if (id == 5) { // igual que id=1 pero para identificar que el 2 branch del AI no ha terminado y la prueba hasta ahora tiene raiz [p=q]
             Term lambType = super.type();
-            String arg2 = ((App)lambType).q.body().toString();
+            Term arg2Term = ((App)lambType).q.body();
+            String arg2 = arg2Term.toString();
             Term aux = CombUtilities.getTerm("L^{\\lambda x_{122}. c_{"+opId+"} x_{122} ("+arg2+")}",user, TypedA.symbols());
             aux = new TypedApp(aux,proof);
-            proof_ = CombUtilities.getTerm("I^{[x_{113}:="+arg2+"]} A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", user, TypedA.symbols());
+            proof_ = instantiateUnaryReflexivity("A^{= (\\Phi_{K} T) (\\Phi_{(b,)} c_{"+opId+"})}", arg2Term, user);
             proof_ = new TypedApp(aux,proof_);
             
             String template = "(S A^{= T c_{8}})";
@@ -671,8 +679,14 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
          *       (lz.z(lx.x))(lE. E.t1)=(lz.z(lx.x))(lE. E.t2)
          */
         else if (id == 10) {
-            Term T5 = CombUtilities.getTerm("I^{[x_{69}:=\\lambda x_{1}.x_{1}]}", user, TypedA.symbols());
-            proof_ = new TypedApp(T5,new TypedM(12, opId, proof, type,user ));
+            Term m12 = new TypedM(12, opId, proof, type, user);
+            Term m12q = ((App) m12.type()).q;
+            Var varE = (m12q instanceof Bracket) ? ((Bracket) m12q).x : new Var(69);
+            ArrayList<Var> eVars = new ArrayList<Var>();
+            eVars.add(varE);
+            ArrayList<Term> eTerms = new ArrayList<Term>();
+            eTerms.add(new Bracket(new Var(1), new Var(1)));
+            proof_ = new TypedApp(new TypedI(new Sust(eVars, eTerms)), m12);
         }
         else if (id == 11) {
             Term root = ((App)proof.type()).q.body();
@@ -682,14 +696,26 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
         else if (id == 12) {
             Term proofType = ((App)proof.type()).q.body();
             String a1 = "= (\\Phi_{K} (\\Phi_{K} (\\Phi_{K} T))) (\\Phi_{c(ccb,)} c_{15} c_{1} (\\Phi_{(bbb,b)} c_{2}) \\Phi_{(cbbb,b)})";
-            String template0=
-            "(I^{[x_{102},x_{101}:="+((App)((App)proofType).p).q+","+((App)proofType).q+"]} A^{"+a1+"}) ("+proof+")";
-            proof = CombUtilities.getTerm(template0,user, TypedA.symbols());
+            Term axLeib = CombUtilities.getTerm("A^{"+a1+"}", user, TypedA.symbols());
+            Term axAnt = ((App) ((App) axLeib.type()).q.body()).q; // c_{15} varR varL
+            Var varL = (Var) ((App) axAnt).q;
+            Var varR = (Var) ((App) ((App) axAnt).p).q;
+            ArrayList<Var> lVars = new ArrayList<Var>();
+            lVars.add(varR);
+            lVars.add(varL);
+            ArrayList<Term> lTerms = new ArrayList<Term>();
+            lTerms.add(((App)((App)proofType).p).q);
+            lTerms.add(((App)proofType).q);
+            Term leibnizInst = new TypedApp(new TypedI(new Sust(lVars, lTerms)), axLeib);
+            proof = new TypedApp(leibnizInst, proof);
             proofType = proof.type();
             //E.(U0)=E.0
             String t1 = ((App)((App)proofType).q.body()).q.toString();
             String t2 = ((App)((App)((App)proofType).q.body()).p).q.toString();
-            String template1="L^{\\lambda x_{-122}. c_{1} ("+t2+") x_{-122}} (M_{3} ("+proof+")) (I^{[x_{113}:="+t2+"]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{1})})";
+            Term leib1 = CombUtilities.getTerm("L^{\\lambda x_{-122}. c_{1} ("+t2+") x_{-122}}", user, TypedA.symbols());
+            Term m3Proof = new TypedM(3, 1, proof, "", user);
+            Term idTrue = CombUtilities.getTerm("I^{[x_{113}:="+t2+"]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{1})}", user, TypedA.symbols());
+            Term T1 = new TypedApp(new TypedApp(leib1, m3Proof), idTrue);
             //(E.(U0)==E.0)==E.0=E.0
             String template2="S (I^{[x_{114},x_{113},x_{112}:="+t2+","+t2+","+t1+"]} A^{= (\\Phi_{bb} (\\Phi_{bbb} \\Phi_{b} c_{1}) c_{1}) (\\Phi_{cbbb} c_{1} \\Phi_{bb} \\Phi_{bb} c_{1})})";
             //E.(U0)==(E.0==E.0)=(E.(U0)==E.0)==E.0
@@ -697,12 +723,9 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
             //E.(U0)==true=E.(U0)==(E.0==E.0)
             String template4="S ((I^{[x_{112},x_{113}:="+t1+",c_{8}]} A^{= (\\Phi_{bb} \\Phi_{b} c_{1}) (\\Phi_{cb} c_{1} \\Phi_{cb})}) (I^{[x_{113}:="+t1+"]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{1})}))";
             //E.(U0)=E.(U0)==true
-            Term T1 = CombUtilities.getTerm(template1, user, TypedA.symbols());
             Term T2 = CombUtilities.getTerm(template2, user, TypedA.symbols());
             Term T3 = CombUtilities.getTerm(template3, user, TypedA.symbols());
             Term T4 = CombUtilities.getTerm(template4, user, TypedA.symbols());
-            //Term T5 = CombUtilities.getTerm("I^{[x_{69}:=\\lambda x_{1}.x_{1}]}", user, TypedA.symbols());
-            //proof_ = new TypedApp(T5,new TypedApp(T4,new TypedApp(T3,new TypedApp(T2,T1))));
             proof_ = new TypedApp(T4,new TypedApp(T3,new TypedApp(T2,T1)));
         }
         else if (id == 13) {// caso K
@@ -748,6 +771,24 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
         A = (TypedA)((TypedApp)((TypedApp)proof_).p).q;
     }*/
     
+    /**
+     * Instantiates a 1-variable reflexivity axiom (e.g. `x = x = T` or `p ≡ p = true`)
+     * using its actual bound variable (e.g. `x_{120}` for `c_{15}`, `x_{113}` for `c_{1}`)
+     * instead of hardcoding `x_{113}`.
+     */
+    private static Term instantiateUnaryReflexivity(String axComb, Term arg, String user) throws TypeVerificationException {
+        Term ax = CombUtilities.getTerm(axComb, user, TypedA.symbols());
+        Term q = ((App) ax.type()).q;
+        if (q instanceof Bracket) {
+            ArrayList<Var> vars = new ArrayList<Var>();
+            vars.add(((Bracket) q).x);
+            ArrayList<Term> terms = new ArrayList<Term>();
+            terms.add(arg);
+            return new TypedApp(new TypedI(new Sust(vars, terms)), ax);
+        }
+        return ax;
+    }
+
     @Override
     public Term type() {
         return proof_.type();
