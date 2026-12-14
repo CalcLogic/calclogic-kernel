@@ -119,6 +119,17 @@ object RewriteEngine {
         return null
     }
 
+    /** Picks a Leibniz hole variable that does NOT occur free in [term], preventing variable capture. */
+    private fun freshHoleVar(term: Term): Var {
+        val candidates = listOf(122, 121, 120, 119, 118, 117, 116, 115, 114, 113, 112) +
+            (97..111).toList() + (65..90).toList() + (123..200).toList()
+        for (idx in candidates) {
+            val v = Var(idx)
+            if (!term.occur(v)) return v
+        }
+        return Var(999)
+    }
+
     /**
      * Attempts to rewrite a subexpression of `targetExpr` using `ruleProof : [L = R]`
      * (or `[R = L]` when `reverse == true`), returning a kernel-verified step `[targetExpr = rewrittenExpr]`.
@@ -141,11 +152,10 @@ object RewriteEngine {
             if (rhs.containT()) return@withContext null
 
             val pattern = if (reverse) rhs else lhs
-            val replacement = if (reverse) lhs else rhs
             val vars = outerVariables(ruleProof)
             val varIndices = vars.map { it.indice }.toSet()
 
-            val holeVar = Var(122) // standard Leibniz variable z (x_{122})
+            val holeVar = freshHoleVar(targetExpr)
             val hit = findFirstHit(targetExpr, pattern, varIndices, holeVar) ?: return@withContext null
 
             // All pattern variables must be bound (if a variable only occurs on the RHS, keep it unchanged)
@@ -176,14 +186,14 @@ object RewriteEngine {
                     instantiated
                 }
 
-                val isTrivialContext = (hit.contextBody is Var && (hit.contextBody as Var).indice == holeVar.indice)
+                val isTrivialContext = (hit.contextBody is Var && hit.contextBody.indice == holeVar.indice)
                 val leibniz: Bracket?
                 val stepProof: Term
                 if (isTrivialContext) {
                     leibniz = null
                     stepProof = oriented
                 } else {
-                    val leibStr = "L^{\\lambda x_{122}. ${hit.contextBody}}"
+                    val leibStr = "L^{\\lambda x_{${holeVar.indice}}. ${hit.contextBody}}"
                     val leibTerm = CombUtilities.getTerm(leibStr, user, ctx.symbols)
                         ?: TypedL(Bracket(holeVar, hit.contextBody))
                     leibniz = Bracket(holeVar, hit.contextBody)
@@ -191,10 +201,14 @@ object RewriteEngine {
                 }
 
                 val stepType = stepProof.type() as App
+                val actualLhs = stepType.q.body()
+                if (actualLhs != targetExpr) {
+                    return@withContext null
+                }
                 val rewritten = (stepType.p as App).q.body()
                 RewriteMatch(sust, leibniz, rewritten, stepProof)
-            } catch (e: Exception) {
-                throw IllegalStateException("findRewrite step synthesis failed: ${e.javaClass.simpleName}: ${e.message}", e)
+            } catch (_: Exception) {
+                null
             }
         }
     }

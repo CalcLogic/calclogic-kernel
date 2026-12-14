@@ -80,8 +80,8 @@ object Tactics {
                         val sub = subProofs.single()
                         KernelContextHolder.withContext(ctx) {
                             val closed = deMethod.finishedLinearRecursiveMethodProof(user, goalTerm, sub)
-                            if (closed === sub && sub !is TypedD) {
-                                throw IllegalStateException("Deduction (DE) failed to discharge hypothesis")
+                            if (closed === sub || closed.usesHypothesis(hypEq)) {
+                                throw IllegalStateException("Deduction (DE) failed to discharge hypothesis $hypEq")
                             }
                             closed
                         }
@@ -123,7 +123,8 @@ object Tactics {
     }
 
     /**
-     * `exact(proofTerm)`: closes the current goal with a pre-built [Term] whose proven type matches the goal.
+     * `exact(proofTerm)`: closes the current goal with a pre-built [Term] whose proven type matches the goal
+     * (preserving free-variable identities so `[q = T]` can never close `[p = T]`).
      */
     fun exact(proofTerm: Term, user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
         KernelContextHolder.withContext(ctx) {
@@ -132,14 +133,35 @@ object Tactics {
             val provenType = proofTerm.type()
                 ?: return@withContext TacticResult.Failure("Provided proof term has no valid type")
 
-            if (provenType.traducBD() != goalTerm.traducBD()) {
+            if (!sameEqualityIgnoringOuterLambdaOrder(provenType, goalTerm)) {
                 return@withContext TacticResult.Failure(
                     "exact type mismatch",
-                    "expected=${goalTerm.traducBD()}, actual=${provenType.traducBD()}"
+                    "expected=$goalTerm, actual=$provenType"
                 )
             }
             TacticResult.Success(subgoals = emptyList(), validate = { proofTerm })
         }
+    }
+
+    internal fun sameEqualityIgnoringOuterLambdaOrder(a: Term, b: Term): Boolean {
+        if (a == b) return true
+        if (a is App && b is App && a.p is App && b.p is App) {
+            val aOp = (a.p as App).p
+            val bOp = (b.p as App).p
+            if (aOp == bOp) {
+                return a.q.body() == b.q.body() && (a.p as App).q.body() == (b.p as App).q.body()
+            }
+        }
+        return false
+    }
+
+    private fun freshVarNotIn(term: Term): Var {
+        val candidates = listOf(122, 121, 120, 119, 118, 117, 116, 115, 114, 113, 112) + (97..111).toList() + (65..90).toList()
+        for (idx in candidates) {
+            val v = Var(idx)
+            if (!term.occur(v)) return v
+        }
+        return Var(998)
     }
 
     /**
@@ -422,7 +444,7 @@ object Tactics {
                         val dProof = TypedD(lemmaTerm, qGivenP, user, ctx.symbols) // [P => Q = T]
                         val tEqTrue = CombUtilities.getTerm("(S A^{= T c_{8}})", user, ctx.symbols)!!
                         val pTrue = TypedApp(pProof, tEqTrue) // [P = true]
-                        val z = Var(122)
+                        val z = freshVarNotIn(qBody)
                         val leibniz = TypedL(Bracket(z, App(App(Const(2, "c_{2}", "p->p->p"), qBody), z)))
                         val impEqTrueImp = TypedApp(leibniz, pTrue) // [(P => Q) = (true => Q)]
                         val trueImpIsT = TypedApp(impEqTrueImp, dProof) // equanimity: [(P => Q) = (true => Q)] + [(P => Q) = T] -> [(true => Q) = T]

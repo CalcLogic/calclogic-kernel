@@ -28,6 +28,10 @@ public class TypedMApp extends TypedApp implements TypedTerm{
         return "(M_{1} "+super.toString()+")";
     }
     
+    public Term getProof() {
+        return proof_;
+    }
+
     public Term type() {
         return proof_.type();
     }

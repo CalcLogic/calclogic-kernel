@@ -114,10 +114,35 @@ class ProofSession(
         return true
     }
 
-    /** Assembles the final kernel-verified [Term] once [isComplete] is true. */
+    /**
+     * Assembles the final kernel-verified [Term] once [isComplete] is true,
+     * independently checking that the assembled proof's type matches [rootGoal]
+     * (preserving free-variable identities) and contains no undischarged hypotheses unless [containsSorry] is true.
+     */
     fun buildProof(): Term {
         check(isComplete) { "Cannot build proof while ${openGoals.size} goal(s) remain open" }
-        return history.last().validator(emptyList())
+        val proof = history.last().validator(emptyList())
+        org.calclogic.kernel.spi.KernelContextHolder.withContext(context) {
+            val provenType = proof.type()
+                ?: throw IllegalStateException("Assembled proof term has no valid TCB type")
+            val rawRoot = org.calclogic.kernel.parse.CombUtilities.getTerm(rootGoal.targetStatement, "lcf", context.symbols)
+            if (rawRoot != null) {
+                val expectedType = if (rawRoot.nPhi() > 0) {
+                    org.calclogic.kernel.lambdacalculo.TypedA(rawRoot, "lcf").type()
+                } else {
+                    rawRoot
+                }
+                check(Tactics.sameEqualityIgnoringOuterLambdaOrder(provenType, expectedType)) {
+                    "Assembled proof type mismatch: expected $expectedType, got $provenType"
+                }
+            }
+            if (!containsSorry) {
+                check(!proof.containsAnyHypothesis()) {
+                    "Assembled proof still contains undischarged local hypotheses"
+                }
+            }
+        }
+        return proof
     }
 
     fun toArtifact(): ProofArtifact {

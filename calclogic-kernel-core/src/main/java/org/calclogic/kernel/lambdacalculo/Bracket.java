@@ -74,10 +74,16 @@ public class Bracket extends Term{
     
     public Term sust(Var x,Term t)
     {
+        if (this.x.equals(x)) {
+            return this;
+        }
         return new Bracket(this.x,this.t.sust(x, t));
     }
     
     public Term sustWithoutClone(Var x,Term t) {
+        if (this.x.equals(x)) {
+            return this;
+        }
         return new Bracket(this.x,this.t.sustWithoutClone(x, t));
     }
     

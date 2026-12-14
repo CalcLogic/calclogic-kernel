@@ -9,6 +9,7 @@ import org.calclogic.kernel.lambdacalculo.TypedH
 import org.calclogic.kernel.lambdacalculo.TypedI
 import org.calclogic.kernel.lambdacalculo.TypedL
 import org.calclogic.kernel.lambdacalculo.TypedM
+import org.calclogic.kernel.lambdacalculo.TypedMApp
 import org.calclogic.kernel.lambdacalculo.TypedS
 import org.calclogic.kernel.spi.KernelContextHolder
 import org.calclogic.kernel.spi.TheoryContext
@@ -22,6 +23,7 @@ data class ProofAuditReport(
     val containsSorry: Boolean,
     val undischargedHypotheses: List<String>,
     val axiomsUsed: Set<String>,
+    val unregisteredAxioms: Set<String>,
     val usedDeduction: Boolean,
     val usedSymmetry: Boolean,
     val usedLeibniz: Boolean,
@@ -29,13 +31,19 @@ data class ProofAuditReport(
     val nodeCount: Int,
     val maxDepth: Int
 ) {
+    /** True when the proof is closed, sorry-free, and every leaf axiom is registered in [TheoryContext.theorems]. */
+    val isStrictlyCertified: Boolean get() = isSoundAndClosed && unregisteredAxioms.isEmpty()
+
     fun toHumanSummary(): String = buildString {
         appendLine("Proof Audit Report:")
-        appendLine("  Sound & Closed : $isSoundAndClosed")
+        appendLine("  Sound & Closed : $isSoundAndClosed (strictly certified: $isStrictlyCertified)")
         appendLine("  Statement      : ${provenStatement ?: "<INVALID / UNTYPED>"}")
         appendLine("  Contains sorry : $containsSorry")
         appendLine("  Open hyps      : ${if (undischargedHypotheses.isEmpty()) "none" else undischargedHypotheses.joinToString(", ")}")
         appendLine("  Axioms used    : ${if (axiomsUsed.isEmpty()) "none" else axiomsUsed.sorted().joinToString(", ")}")
+        if (unregisteredAxioms.isNotEmpty()) {
+            appendLine("  Unregistered   : ${unregisteredAxioms.sorted().joinToString(", ")}")
+        }
         appendLine("  Rules used     : DE=$usedDeduction, S=$usedSymmetry, L=$usedLeibniz, I=$usedInstantiation")
         append("  Size           : $nodeCount nodes, max depth $maxDepth")
     }
@@ -44,8 +52,9 @@ data class ProofAuditReport(
 /**
  * Independent proof certificate auditor.
  *
- * Re-verifies a derivation [Term] against the TCB, checks for any leaked [TypedH] hypotheses
- * or `SORRY` holes, collects all referenced axioms/theorems, and computes derivation metrics.
+ * Walks the entire derivation AST — including inner subtrees of [TypedM], [TypedMApp], and [TypedD] —
+ * to detect any leaked [TypedH] hypotheses or `SORRY` holes, distinguish registered theorems/axioms
+ * from unregistered [TypedA] assumptions, and compute derivation metrics.
  */
 object ProofAuditor {
 
@@ -57,6 +66,7 @@ object ProofAuditor {
         }
 
         val axioms = linkedSetOf<String>()
+        val unregistered = linkedSetOf<String>()
         val openHyps = mutableListOf<String>()
         var hasSorry = false
         var usedD = false
@@ -89,12 +99,33 @@ object ProofAuditor {
                     }
                 }
                 is TypedM -> {
-                    val label = t.nSt?.takeIf { it.isNotBlank() } ?: t.combDBType ?: t.type()?.toString() ?: "M"
-                    axioms.add(label)
+                    // CRITICAL: TypedM wraps an inner derivation `proof_` which may contain TypedH/SORRY or axioms!
+                    val inner = t.proof
+                    if (inner != null && inner !== t) {
+                        walk(inner, depth + 1)
+                    } else {
+                        val label = t.nSt?.takeIf { it.isNotBlank() } ?: t.combDBType ?: t.type()?.toString() ?: "M"
+                        axioms.add(label)
+                    }
+                }
+                is TypedMApp -> {
+                    val inner = t.proof
+                    if (inner != null && inner !== t) {
+                        walk(inner, depth + 1)
+                    }
+                    walk(t.p, depth + 1)
+                    walk(t.q, depth + 1)
                 }
                 is TypedA -> {
-                    val label = t.nSt?.takeIf { it.isNotBlank() } ?: t.combDBType ?: t.type()?.toString() ?: "A"
+                    val nSt = t.nSt?.takeIf { it.isNotBlank() }
+                    val comb = t.combDBType?.takeIf { it.isNotBlank() } ?: t.type()?.traducBD()?.toString()
+                    val label = nSt ?: comb ?: t.type()?.toString() ?: "A"
                     axioms.add(label)
+                    val isKnown = (nSt != null && ctx.theorems.findByNumber(nSt, null) != null) ||
+                        (comb != null && ctx.theorems.findByCombinator(comb, null) != null)
+                    if (!isKnown) {
+                        unregistered.add(label)
+                    }
                 }
                 is TypedS -> usedS = true
                 is TypedL -> usedL = true
@@ -109,12 +140,23 @@ object ProofAuditor {
 
         walk(proof, 1)
 
+        // Also cross-check TCB's own containsAnyHypothesis() as a defense-in-depth invariant
+        val tcbHasHyp = try {
+            proof.containsAnyHypothesis()
+        } catch (_: Exception) {
+            true
+        }
+        if (tcbHasHyp && !hasSorry && openHyps.isEmpty()) {
+            openHyps.add("H_TCB_DETECTED")
+        }
+
         ProofAuditReport(
             provenStatement = provenType?.toString(),
-            isSoundAndClosed = provenType != null && !hasSorry && openHyps.isEmpty(),
+            isSoundAndClosed = provenType != null && !hasSorry && openHyps.isEmpty() && !tcbHasHyp,
             containsSorry = hasSorry,
             undischargedHypotheses = openHyps,
             axiomsUsed = axioms,
+            unregisteredAxioms = unregistered,
             usedDeduction = usedD,
             usedSymmetry = usedS,
             usedLeibniz = usedL,

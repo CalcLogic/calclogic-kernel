@@ -629,7 +629,10 @@ public abstract class Term implements Cloneable, Serializable{
     public void varTypes(Term type, Term[] varTypes) {
         Term aux = this;
         while (aux instanceof Bracket && type instanceof App && ((App) type).p instanceof App) {
-            varTypes[((Bracket)aux).x.indice-65] = ((App)type).q;
+            int slot = ((Bracket)aux).x.indice - 65;
+            if (slot >= 0 && slot < varTypes.length) {
+                varTypes[slot] = ((App)type).q;
+            }
             type = ((App)((App)type).p).q;
             aux = ((Bracket)aux).t;
         }

@@ -1,6 +1,7 @@
 package org.calclogic.kernel.smt
 
 import org.calclogic.kernel.lambdacalculo.App
+import org.calclogic.kernel.lambdacalculo.Bracket
 import org.calclogic.kernel.lambdacalculo.Const
 import org.calclogic.kernel.lambdacalculo.Term
 import org.calclogic.kernel.lambdacalculo.Var
@@ -69,11 +70,13 @@ class PropositionalSatOracle(private val maxVars: Int = 12) : SmtOracle {
                 collectVars(t.p, out)
                 collectVars(t.q, out)
             }
+            is Bracket -> collectVars(t.body(), out)
             else -> throw IllegalArgumentException("Unsupported node ${t.javaClass.simpleName}")
         }
     }
 
     private fun evalProp(t: Term, env: Map<Int, Boolean>): Boolean = when (t) {
+        is Bracket -> evalProp(t.body(), env)
         is Var -> env[t.indice] ?: false
         is Const -> when (t.id) {
             8, -1 -> true

@@ -74,7 +74,7 @@ class Z3SmtOracle @JvmOverloads constructor(
     }
 
     companion object {
-        private val DEFINE_FUN_REGEX = Regex("""\(define-fun\s+([^\s()]+)\s+\(\)\s+[^\s()]+\s+([^)]+)\)""")
+        private val DEFINE_FUN_REGEX = Regex("""\(define-fun\s+([^\s()]+)\s+\(\)\s+[^\s()]+\s+(\([^()]+\)|[^\s()]+)\)""")
 
         fun parseSimpleModel(rawModel: String): Map<String, String> {
             val map = LinkedHashMap<String, String>()

@@ -121,11 +121,13 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
             Term proofType = proof.type();
             String t1 = ((App)((App)proofType).q.body()).q.toString();
             String t2 = ((App)((App)((App)proofType).q.body()).p).q.toString();
-            String template1="L^{\\lambda x_{122}. c_{1} ("+t2+") x_{122}} (M_{3} ("+proof+")) (I^{[x_{113}:="+t2+"]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{1})})";
+            Term leib1 = CombUtilities.getTerm("L^{\\lambda x_{122}. c_{1} ("+t2+") x_{122}}", user, TypedA.symbols());
+            Term m3Proof = new TypedM(3, 1, proof, "", user);
+            Term idTrue = CombUtilities.getTerm("I^{[x_{113}:="+t2+"]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{1})}", user, TypedA.symbols());
+            Term T1 = new TypedApp(new TypedApp(leib1, m3Proof), idTrue);
             String template2="S (I^{[x_{114},x_{113},x_{112}:="+t2+","+t2+","+t1+"]} A^{= (\\Phi_{bb} (\\Phi_{bbb} \\Phi_{b} c_{1}) c_{1}) (\\Phi_{cbbb} c_{1} \\Phi_{bb} \\Phi_{bb} c_{1})})";
             String template3="L^{\\lambda x_{122}. c_{1} x_{122} ("+t1+")} (I^{[x_{113}:="+t2+"]} A^{= (\\Phi_{(b,)} c_{1}) (\\Phi_{K} c_{8})})";
             String template4="S ((I^{[x_{112},x_{113}:="+t1+",c_{8}]} A^{= (\\Phi_{bb} \\Phi_{b} c_{1}) (\\Phi_{cb} c_{1} \\Phi_{cb})}) (I^{[x_{113}:="+t1+"]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{1})}))";
-            Term T1 = CombUtilities.getTerm(template1, user, TypedA.symbols());
             Term T2 = CombUtilities.getTerm(template2, user, TypedA.symbols());
             Term T3 = CombUtilities.getTerm(template3, user, TypedA.symbols());
             Term T4 = CombUtilities.getTerm(template4, user, TypedA.symbols());

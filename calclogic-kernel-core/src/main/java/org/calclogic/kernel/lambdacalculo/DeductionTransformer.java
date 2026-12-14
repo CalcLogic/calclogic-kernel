@@ -83,7 +83,7 @@ public class DeductionTransformer {
         }
         // Normalize hypothesisEq to abstracted [H = T] form
         Term hEq = hypothesisEq.evaluar();
-        if (!(hEq instanceof App) || !((App) hEq).containT()) {
+        if (!isRightSideT(hEq)) {
             throw new TypeVerificationException(new KernelError.DeductionTransformError("Hypothesis must be a truth-judgment [H = T], got: " + hEq));
         }
         Term hBody = ((App) hEq).q.body();
