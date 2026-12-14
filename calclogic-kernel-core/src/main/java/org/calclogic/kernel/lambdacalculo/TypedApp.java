@@ -316,7 +316,7 @@ public class TypedApp extends App implements TypedTerm{
             // hacer simetria sin chequear esto puede ocasionar un teorema con la cadena de abstracciones 
             // diferente a la de su lambda forma normal
             Const eq = (Const)((App)((App)qType).p).p;
-            Term[] varTypes = ((App)qType).q.varTypes(((App)eq.type_).q);
+            Term[] varTypes = safeVarTypes(((App)qType).q, eq.type_);
             eq = new Const(0,"=","x0->x0->p");
             type_ = new App(new App(eq, ((App)qType).q.body()), ((App)((App)qType).p).q.body());
             type_ = type_.abstractEq(varTypes);
@@ -324,7 +324,7 @@ public class TypedApp extends App implements TypedTerm{
         } 
         else if (inferType == 'm'){
             Const eq = (Const)((App)((App)pType).p).p;
-            Term[] varTypes = ((App)pType).q.varTypes(((App)eq.type_).q);
+            Term[] varTypes = safeVarTypes(((App)pType).q, eq.type_);
             pType = ((App)((App)((App)pType).q.body()).p).q;
             Const T = (Const)((App)((App)qType).p).q.body();
             type_ = new App(new App(new Const(0,"=","x0->x0->p"),T),pType).abstractEq(varTypes);
@@ -332,7 +332,7 @@ public class TypedApp extends App implements TypedTerm{
         }
         else if (inferType == 'e'){
             Const eq = (Const)((App)((App)pType).p).p;
-            Term[] varTypes = ((App)pType).q.varTypes(((App)eq.type_).q);
+            Term[] varTypes = safeVarTypes(((App)pType).q, eq.type_);
             pType = ((App)((App)pType).p).q.body();
             Const T = (Const)((App)((App)qType).p).q.body();
             Term result = new App(new App(new Const(0,"=","x0->x0->p"),T),pType).abstractEq(varTypes);
@@ -347,14 +347,23 @@ public class TypedApp extends App implements TypedTerm{
                 pIzq = ((App)pType).q;
             Term qDer = ((App)((App)qType).p).q.body();
             Const op1 = (Const)((App)((App)qType).p).p;
-            Term[] varTypes = pIzq.varTypes(((App)((App)((App)pType).p).p.type()).q);
-            qType.varTypes(((App)op1.type()).q, varTypes);
+            Term[] varTypes = safeVarTypes(pIzq, ((App)((App)pType).p).p.type());
+            if (varTypes != null && op1.type() instanceof App && ((App)op1.type()).q != null) {
+                qType.varTypes(((App)op1.type()).q, varTypes);
+            }
             Term result=new App(new App(new Const(0,"=","x0->x0->p"), qDer), pIzq.body()).abstractEq(varTypes); 
             type_ = result;
             return type_;
             // verificar si compartir terminos no trae problemas con reducir
         }
         }
+    }
+
+    private static Term[] safeVarTypes(Term target, Term opType) {
+        if (opType instanceof App && ((App) opType).q != null) {
+            return target.varTypes(((App) opType).q);
+        }
+        return null;
     }
     
     public String getCombDBType(){
