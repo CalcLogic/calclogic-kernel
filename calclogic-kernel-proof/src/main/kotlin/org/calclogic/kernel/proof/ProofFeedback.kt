@@ -5,5 +5,5 @@ package org.calclogic.kernel.proof
  * inside `CrudOperations.findStatement(...)`.
  */
 open class ProofFeedback {
-    var error: String? = null
+    open var error: String? = null
 }
