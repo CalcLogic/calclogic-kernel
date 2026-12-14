@@ -65,30 +65,32 @@ INSERT INTO userdb.simbolo (id, notacion_latex, argumentos, esinfijo, asociativi
     (2004, '\sup',    1, false, 3, 9, '\sup(%(na1))',       201, 't->t')
 ON CONFLICT (id) DO NOTHING;
 
--- Hoare Logic & Weakest Precondition (202)
+-- Hoare Logic & Weakest Precondition (202) — multi-sorted: Prog vs p
+-- Note: CalcLogic curries binary ops as App(App(op, arg2), arg1), so wp(S, Q) has type p->Prog->p.
 INSERT INTO userdb.simbolo (id, notacion_latex, argumentos, esinfijo, asociatividad, precedencia, notacion, teoriaid, tipo) VALUES
-    (2101, '\text{wp}',      2, false, 3, 9, '\text{wp}(%(na2), %(na1))',             202, 't->p->p'),
-    (2102, ';',              2, true,  3, 6, '%(a2) %(op) %(a1)',                     202, 't->t->t'),
-    (2103, '\mathbf{skip}',  0, false, 3, 3, '%(op)',                                 202, 't'),
-    (2104, '\mathbf{abort}', 0, false, 3, 3, '%(op)',                                 202, 't'),
-    (2106, '\mathbf{while}', 2, false, 3, 8, '\mathbf{while}~%(na2)~\mathbf{do}~%(na1)', 202, 'p->t->t')
+    (2101, '\text{wp}',               2, false, 3, 9, '\text{wp}(%(na2), %(na1))',                202, 'p->Prog->p'),
+    (2102, ';',                       2, true,  3, 6, '%(a2) %(op) %(a1)',                        202, 'Prog->Prog->Prog'),
+    (2103, '\mathbf{skip}',           0, false, 3, 3, '%(op)',                                    202, 'Prog'),
+    (2104, '\mathbf{abort}',          0, false, 3, 3, '%(op)',                                    202, 'Prog'),
+    (2105, '\{\cdot\}\cdot\{\cdot\}', 3, false, 3, 8, '\{%(na3)\}~%(na2)~\{%(na1)\}',             202, 'p->Prog->p->p'),
+    (2106, '\mathbf{while}',          2, false, 3, 8, '\mathbf{while}~%(na2)~\mathbf{do}~%(na1)', 202, 'Prog->p->Prog')
 ON CONFLICT (id) DO NOTHING;
 
--- Linear Algebra (203)
+-- Linear Algebra (203) — multi-sorted: Vec vs Field scalar sort t (inherited from Field Theory 87)
 INSERT INTO userdb.simbolo (id, notacion_latex, argumentos, esinfijo, asociatividad, precedencia, notacion, teoriaid, tipo) VALUES
-    (2201, '\oplus',                   2, true,  3, 6, '%(a2) %(op) %(a1)',                   203, 't->t->t'),
-    (2202, '\odot',                    2, true,  3, 7, '%(a2) %(op) %(a1)',                   203, 't->t->t'),
-    (2203, '\vec{0}',                  0, false, 3, 3, '%(op)',                               203, 't'),
-    (2204, '\ominus',                  1, false, 3, 10, '%(op) %(a1)',                        203, 't->t'),
-    (2205, '\langle\cdot,\cdot\rangle', 2, false, 3, 9, '\langle %(na2), %(na1) \rangle',     203, 't->t->t')
+    (2201, '\oplus',                   2, true,  3, 6, '%(a2) %(op) %(a1)',                   203, 'Vec->Vec->Vec'),
+    (2202, '\odot',                    2, true,  3, 7, '%(a2) %(op) %(a1)',                   203, 'Vec->t->Vec'),
+    (2203, '\vec{0}',                  0, false, 3, 3, '%(op)',                               203, 'Vec'),
+    (2204, '\ominus',                  1, false, 3, 10, '%(op) %(a1)',                        203, 'Vec->Vec'),
+    (2205, '\langle\cdot,\cdot\rangle', 2, false, 3, 9, '\langle %(na2), %(na1) \rangle',     203, 'Vec->Vec->t')
 ON CONFLICT (id) DO NOTHING;
 
--- Category Theory (204)
+-- Category Theory (204) — multi-sorted: Obj vs Mor
 INSERT INTO userdb.simbolo (id, notacion_latex, argumentos, esinfijo, asociatividad, precedencia, notacion, teoriaid, tipo) VALUES
-    (2301, '\circ',        2, true,  3, 7, '%(a2) %(op) %(a1)',  204, 't->t->t'),
-    (2302, '\mathrm{id}',  1, false, 3, 9, '\mathrm{id}_{%(na1)}', 204, 't->t'),
-    (2303, '\mathrm{dom}', 1, false, 3, 9, '\mathrm{dom}(%(na1))', 204, 't->t'),
-    (2304, '\mathrm{cod}', 1, false, 3, 9, '\mathrm{cod}(%(na1))', 204, 't->t')
+    (2301, '\circ',        2, true,  3, 7, '%(a2) %(op) %(a1)',    204, 'Mor->Mor->Mor'),
+    (2302, '\mathrm{id}',  1, false, 3, 9, '\mathrm{id}_{%(na1)}', 204, 'Obj->Mor'),
+    (2303, '\mathrm{dom}', 1, false, 3, 9, '\mathrm{dom}(%(na1))', 204, 'Mor->Obj'),
+    (2304, '\mathrm{cod}', 1, false, 3, 9, '\mathrm{cod}(%(na1))', 204, 'Mor->Obj')
 ON CONFLICT (id) DO NOTHING;
 
 COMMIT;

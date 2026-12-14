@@ -5,7 +5,9 @@ import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 //import org.springframework.stereotype.Component;
+import org.calclogic.kernel.diagnostics.KernelError;
 import org.calclogic.kernel.lambdacalculo.Term;
+import org.calclogic.kernel.lambdacalculo.TypeVerificationException;
 import org.calclogic.kernel.spi.SymbolRegistry;
 
 /**
@@ -40,6 +42,24 @@ public class CombUtilities {
                 }//Phi.stInd = 1;
                     t = parser.start_rule(usr,s).value;
                     //if (t instanceof Phi) ((Phi)t).computeType();
+		return t;
+	}
+
+	/**
+	 * Strict entry point (Audit L3): parses a combinator term and throws a structured
+	 * {@link TypeVerificationException} ({@code E_PARSE}) instead of returning {@code null}
+	 * when the parser rejects the input or encounters an internal verification failure.
+	 */
+	public static Term getTermOrThrow(String input, String usr, SymbolRegistry s) throws TypeVerificationException {
+		Term t;
+		try {
+			t = getTerm(input, usr, s);
+		} catch (RuntimeException e) {
+			throw new TypeVerificationException(new KernelError.ParseError(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));
+		}
+		if (t == null) {
+			throw new TypeVerificationException(new KernelError.ParseError("Combinator parser returned null for input: " + input));
+		}
 		return t;
 	}
 }

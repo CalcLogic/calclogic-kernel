@@ -16,6 +16,10 @@ import java.util.List;
  */
 public class TypedApp extends App implements TypedTerm{
 
+    /** Legacy quantifier monoid-axiom schematic variable IDs (`s` = operator, `u` = identity). */
+    private static final int MONOID_OP_VAR_ID = 115;
+    private static final int MONOID_UNIT_VAR_ID = 117;
+
     /** Determines the kind of inference that is being applied. Can have the following values:
      * "t" -> transitivity.
      * "e" -> equanimity.
@@ -49,21 +53,21 @@ public class TypedApp extends App implements TypedTerm{
             int i = 0;
             Term t = null;
             int u = -1;
+            org.calclogic.kernel.spi.SymbolRegistry monoidSyms = TypedA.symbols();
             while ( i<((Sust)t1Type).vars.size() ) {
                 Var v = ((Sust)t1Type).vars.get(i);
-                if (v.indice == 115) { 
+                if (v.indice == MONOID_OP_VAR_ID) {
                    t = ((Sust)t1Type).terms.get(i);
-                   if(!(t instanceof Const && TypedA.symbols().isSymmetAssociaBinaOpWithIdentity(((Const)t).id))
-                     )
+                   if (monoidSyms != null && !(t instanceof Const && monoidSyms.isSymmetAssociaBinaOpWithIdentity(((Const)t).id)))
                          throw new TypeVerificationException(new KernelError.InvalidMonoidOperator(String.valueOf(t)));
                 }
-                else if (v.indice == 117)
+                else if (v.indice == MONOID_UNIT_VAR_ID)
                     u = i;
                 i++;
             }
-            if (u != -1 && t != null && 
+            if (u != -1 && t != null && monoidSyms != null &&
                 !( ((Sust)t1Type).terms.get(u) instanceof Const &&
-                   TypedA.symbols().isIdentityOfOp(((Const)((Sust)t1Type).terms.get(u)).id, ((Const)t).id)
+                   monoidSyms.isIdentityOfOp(((Const)((Sust)t1Type).terms.get(u)).id, ((Const)t).id)
                  )
                )
                 throw new TypeVerificationException(new KernelError.InvalidIdentityElement(
