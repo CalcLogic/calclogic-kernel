@@ -1,5 +1,7 @@
 package org.calclogic.kernel.spi
 
+import org.calclogic.kernel.lambdacalculo.TypeVerificationException
+
 /**
  * Pure domain definition of a mathematical or logical symbol (operator or constant).
  * Replaces legacy Hibernate entity `com.calclogic.entity.Simbolo` inside the kernel.
@@ -14,7 +16,86 @@ data class SymbolDef @JvmOverloads constructor(
     val precedence: Int = 0,
     val notationTemplate: String = "%(op)",
     val theoryId: Int = 1
-)
+) {
+    fun isQuantifier(): Boolean = notationTemplate.contains("v")
+
+    companion object {
+        @JvmStatic
+        @Throws(TypeVerificationException::class)
+        fun splitTipo(tipo: String): Array<String> {
+            val tipos = ArrayList<String>()
+            var parOpen = 0
+            var expBegin = 0
+            var expEnd = 0
+            for (i in tipo.indices) {
+                val c = tipo[i]
+                if (c == '(') {
+                    parOpen++
+                } else if (c == ')') {
+                    parOpen--
+                }
+                if (parOpen < 0) {
+                    throw TypeVerificationException()
+                }
+                if (parOpen == 0 && c == '-' && i + 1 < tipo.length && tipo[i + 1] == '>') {
+                    expEnd = i
+                    var sub = tipo.substring(expBegin, expEnd)
+                    if (sub.startsWith("(") && sub.endsWith(")")) {
+                        sub = sub.substring(1, sub.length - 1)
+                    }
+                    tipos.add(sub)
+                    expBegin = i + 2
+                }
+            }
+            if (parOpen != 0) {
+                throw TypeVerificationException()
+            }
+            var last = tipo.substring(expBegin)
+            if (last.startsWith("(") && last.endsWith(")")) {
+                last = last.substring(1, last.length - 1)
+            }
+            tipos.add(last)
+            return tipos.toTypedArray()
+        }
+
+        @JvmStatic
+        fun joinTipo(tipos: Array<String>): String {
+            var tipo = ""
+            for (raw in tipos) {
+                val t = if (raw.length > 1) "($raw)" else raw
+                tipo = if (tipo.isEmpty()) t else "$tipo->$t"
+            }
+            return tipo
+        }
+
+        @JvmStatic
+        @Throws(TypeVerificationException::class)
+        fun matchTipo(tipo1: String, tipo2: String): String {
+            if (tipo1 == "*") return tipo2
+            if (tipo2 == "*") return tipo1
+            if (tipo1 == tipo2) return tipo1
+            if (tipo1.length == 1 && tipo2.length == 1 && tipo1 != tipo2) {
+                throw TypeVerificationException()
+            }
+            val t1 = splitTipo(tipo1)
+            val t2 = splitTipo(tipo2)
+            return matchTipo(t1, t2)
+        }
+
+        @JvmStatic
+        @Throws(TypeVerificationException::class)
+        fun matchTipo(tipo1: Array<String>, tipo2: Array<String>): String {
+            if (tipo1.size != tipo2.size) {
+                throw TypeVerificationException()
+            }
+            val tipos = ArrayList<String>(tipo1.size)
+            for (i in tipo1.indices) {
+                tipos.add(matchTipo(tipo1[i], tipo2[i]))
+            }
+            return joinTipo(tipos.toTypedArray())
+        }
+    }
+}
 
 /**
  * Read-only port providing symbol metadata to the kernel (parsing, type checking,
@@ -36,4 +117,28 @@ interface SymbolRegistry {
 
     /** Returns the symmetric dual of a transitive operator (e.g., `<` <-> `>`), if any. */
     fun getSymmetricOp(opId: Int): SymbolDef? = null
+
+    /** Symbol ID for propositional function application (default: 10). */
+    fun getPropFunApp(): Int = CoreLogicSymbols.APP_DOT
+
+    /** Symbol ID for term function application (default: 10). */
+    fun getTermFunApp(): Int = CoreLogicSymbols.APP_DOT
+
+    /** Symbol ID for the variable binary operator star (default: 13). */
+    fun getVarBinaryOpId(): Int = CoreLogicSymbols.STAR_OP
+
+    /** Symbol definition for the variable binary operator star. */
+    fun getVarBinaryOp(): SymbolDef? = getSymbol(getVarBinaryOpId())
+
+    /** String notation for propositional function application. */
+    fun propFunAppSym(): String = " "
+
+    /** String notation for term function application. */
+    fun termFunAppSym(): String = " "
+
+    /**
+     * Returns symmetry metadata code for a binary operator (legacy `SimboloManager.isSymetric` protocol):
+     * `"n"` if not symmetric, `"sc_{id}"` or `"yc_{id}"` if symmetric with operator `id`.
+     */
+    fun isSymetric(opId: Int): String = "n"
 }
