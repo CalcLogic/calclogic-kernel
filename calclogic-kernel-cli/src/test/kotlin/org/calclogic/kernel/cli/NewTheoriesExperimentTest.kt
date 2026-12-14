@@ -64,7 +64,7 @@ class NewTheoriesExperimentTest {
 
         // 2. Hoare Logic / Weakest Precondition (202), extends Predicate Logic (1)
         ctx.hierarchy.addInclusion(1, 202)
-        ctx.registerSymbol(SymbolDef(2101, "t->p->p", "wp", 2, false, 3, 9, "\\text{wp}(%(na2), %(na1))", 202))
+        ctx.registerSymbol(SymbolDef(2101, "p->t->p", "wp", 2, false, 3, 9, "\\text{wp}(%(na2), %(na1))", 202))
         ctx.registerSymbol(SymbolDef(2102, "t->t->t", ";", 2, true, 3, 6, "%(a2) %(op) %(a1)", 202))
         ctx.registerSymbol(SymbolDef(2103, "t", "\\mathbf{skip}", 0, false, 3, 3, "%(op)", 202))
         ctx.registerSymbol(SymbolDef(2104, "t", "\\mathbf{abort}", 0, false, 3, 3, "%(op)", 202))
@@ -126,7 +126,7 @@ class NewTheoriesExperimentTest {
             val s2 = Var(117) // S2 : t
             val q = Var(113) // Q : p
             val z = Var(122)
-            val wp = Const(2101, "c_{2101}", "t->p->p")
+            val wp = Const(2101, "c_{2101}", "p->t->p")
             val seq = Const(2102, "c_{2102}", "t->t->t")
             val skip = Const(2103, "c_{2103}", "t")
 
@@ -267,8 +267,8 @@ class NewTheoriesExperimentTest {
     fun hoareTripleForSkipProvedWithMultiSortedTypesRwAndDeduction() {
         val ctx = InMemoryTheoryContext(includeCoreDefaults = true)
         ctx.hierarchy.addInclusion(1, 202)
-        // True multi-sorted Hoare Logic: Prog vs p!
-        ctx.registerSymbol(SymbolDef(3201, "Prog->p->p", "wp", 2, false, 3, 9, "\\text{wp}(%(na2), %(na1))", 202))
+        // True multi-sorted Hoare Logic: Prog vs p! Curried: App(App(wp, Q:p), S:Prog) : p
+        ctx.registerSymbol(SymbolDef(3201, "p->Prog->p", "wp", 2, false, 3, 9, "\\text{wp}(%(na2), %(na1))", 202))
         ctx.registerSymbol(SymbolDef(3202, "Prog", "\\mathbf{skip}", 0, false, 3, 3, "%(op)", 202))
         ctx.registerSymbol(SymbolDef(3203, "p->Prog->p->p", "\\{\\cdot\\}\\cdot\\{\\cdot\\}", 3, false, 3, 8, "\\{%(na3)\\}~%(na2)~\\{%(na1)\\}", 202))
 
@@ -276,7 +276,7 @@ class NewTheoriesExperimentTest {
             val q = Var(113)
             val p = Var(112)
             val s = Var(116)
-            val wp = Const(3201, "c_{3201}", "Prog->p->p")
+            val wp = Const(3201, "c_{3201}", "p->Prog->p")
             val skip = Const(3202, "c_{3202}", "Prog")
             val triple = Const(3203, "c_{3203}", "p->Prog->p->p")
             val imp = Const(2, "c_{2}", "p->p->p")
@@ -314,14 +314,14 @@ class NewTheoriesExperimentTest {
         ctx.hierarchy.addInclusion(1, 203)
         // True multi-sorted Linear Algebra: Scalar vs Vec!
         ctx.registerSymbol(SymbolDef(3301, "Vec->Vec->Vec", "\\oplus", 2, true, 3, 6, "%(a2) %(op) %(a1)", 203))
-        ctx.registerSymbol(SymbolDef(3302, "Scalar->Vec->Vec", "\\odot", 2, true, 3, 7, "%(a2) %(op) %(a1)", 203))
+        ctx.registerSymbol(SymbolDef(3302, "Vec->Scalar->Vec", "\\odot", 2, true, 3, 7, "%(a2) %(op) %(a1)", 203))
         ctx.registerSymbol(SymbolDef(3303, "Vec", "\\vec{0}", 0, false, 3, 3, "%(op)", 203))
         ctx.registerSymbol(SymbolDef(3304, "Scalar", "1", 0, false, 3, 3, "%(op)", 203))
 
         KernelContextHolder.withContext(ctx) {
             val u = Var(116)
             val vAdd = Const(3301, "c_{3301}", "Vec->Vec->Vec")
-            val sMul = Const(3302, "c_{3302}", "Scalar->Vec->Vec")
+            val sMul = Const(3302, "c_{3302}", "Vec->Scalar->Vec")
             val zeroVec = Const(3303, "c_{3303}", "Vec")
             val oneScalar = Const(3304, "c_{3304}", "Scalar")
 

@@ -136,8 +136,9 @@ public class GeneralizationImpl extends GenericProofMethodImpl implements Genera
             boolean withoutRange = aux instanceof Const && ((Const)aux).getId() == 8;
             Var x = ((Bracket)((App)((App)formulaBeingProved).q.body()).q).x;
             Term tree = auxFinLinearRecursiveMethodProof(user, formulaBeingProved, null, null);
-            String str1 = "L^{\\lambda x_{-126}.c_{62} c_{5} (\\Phi_{K} c_{8}) (\\lambda "+x+".x_{-126})} (M_{3} ("+proof+"))";
-            Term finalProof = CombUtilities.getTerm(str1,user,TypedA.symbols());
+            Term leib = CombUtilities.getTerm("L^{\\lambda x_{-126}.c_{62} c_{5} (\\Phi_{K} c_{8}) (\\lambda "+x+".x_{-126})}", user, TypedA.symbols());
+            Term m3Proof = new TypedM(3, 1, proof, "", user);
+            Term finalProof = new TypedApp(leib, m3Proof);
             String str2 = "A^{= T c_{8}}";
             Term axiomTree = CombUtilities.getTerm(str2,user,TypedA.symbols());
             finalProof = new TypedApp(finalProof,tree);

@@ -2,6 +2,7 @@ package org.calclogic.kernel.tactic
 
 import org.calclogic.kernel.lambdacalculo.App
 import org.calclogic.kernel.lambdacalculo.Bracket
+import org.calclogic.kernel.lambdacalculo.TcbTypeChecker
 import org.calclogic.kernel.lambdacalculo.Term
 import org.calclogic.kernel.lambdacalculo.TypedA
 import org.calclogic.kernel.lambdacalculo.TypedD
@@ -29,15 +30,19 @@ data class ProofAuditReport(
     val usedLeibniz: Boolean,
     val usedInstantiation: Boolean,
     val nodeCount: Int,
-    val maxDepth: Int
+    val maxDepth: Int,
+    val typeError: String? = null
 ) {
-    /** True when the proof is closed, sorry-free, and every leaf axiom is registered in [TheoryContext.theorems]. */
+    /** True when the proof is closed, sorry-free, well-typed, and every leaf axiom is registered in [TheoryContext.theorems]. */
     val isStrictlyCertified: Boolean get() = isSoundAndClosed && unregisteredAxioms.isEmpty()
 
     fun toHumanSummary(): String = buildString {
         appendLine("Proof Audit Report:")
         appendLine("  Sound & Closed : $isSoundAndClosed (strictly certified: $isStrictlyCertified)")
         appendLine("  Statement      : ${provenStatement ?: "<INVALID / UNTYPED>"}")
+        if (typeError != null) {
+            appendLine("  Type Error     : $typeError")
+        }
         appendLine("  Contains sorry : $containsSorry")
         appendLine("  Open hyps      : ${if (undischargedHypotheses.isEmpty()) "none" else undischargedHypotheses.joinToString(", ")}")
         appendLine("  Axioms used    : ${if (axiomsUsed.isEmpty()) "none" else axiomsUsed.sorted().joinToString(", ")}")
@@ -150,9 +155,16 @@ object ProofAuditor {
             openHyps.add("H_TCB_DETECTED")
         }
 
+        val typeErr = try {
+            TcbTypeChecker.checkProofTreeWellTyped(proof, ctx.symbols)
+            null
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
+        }
+
         ProofAuditReport(
             provenStatement = provenType?.toString(),
-            isSoundAndClosed = provenType != null && !hasSorry && openHyps.isEmpty() && !tcbHasHyp,
+            isSoundAndClosed = provenType != null && !hasSorry && openHyps.isEmpty() && !tcbHasHyp && typeErr == null,
             containsSorry = hasSorry,
             undischargedHypotheses = openHyps,
             axiomsUsed = axioms,
@@ -162,7 +174,8 @@ object ProofAuditor {
             usedLeibniz = usedL,
             usedInstantiation = usedI,
             nodeCount = nodes,
-            maxDepth = maxDepth
+            maxDepth = maxDepth,
+            typeError = typeErr
         )
     }
 }

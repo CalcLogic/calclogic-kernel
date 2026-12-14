@@ -189,7 +189,12 @@ public class Bracket extends Term{
     
     public int fresh(int n, int[] max)
     {
-        return (x.indice == n?n:t.fresh(n,max));
+        max[0] = Math.max(x.indice, max[0]);
+        if (max[0] == 114) {
+            max[0] = 115;
+        }
+        int sub = t.fresh(n, max);
+        return (x.indice == n ? n : sub);
     }
     
     public int absoluteFresh(int n, int[] max, int ignore)

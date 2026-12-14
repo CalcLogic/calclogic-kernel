@@ -138,6 +138,15 @@ public class TypedApp extends App implements TypedTerm{
         else
             throw new TypeVerificationException(new KernelError.InvalidInferenceApplication(
                 String.valueOf(t1Type), String.valueOf(t2Type), "unsupported left operator type"));
+
+        // C1a: Enforce multi-sorted polymorphic type-checking inside the TCB constructor
+        org.calclogic.kernel.spi.SymbolRegistry syms = TypedA.symbols();
+        if (syms != null) {
+            if (inferType == 'l') {
+                TcbTypeChecker.checkTermWellTyped(t1Type, syms);
+            }
+            TcbTypeChecker.checkEquationWellTyped(this.type(), syms);
+        }
     }
     
     public static Term tranE(Term t1Type, Term t2Type) {
@@ -220,19 +229,24 @@ public class TypedApp extends App implements TypedTerm{
                 Term left = ((App)qType).q;
                 Term aux = left;
                 int boundVarIndex = -1;
-                int i = 0;
+                Sust sust = (Sust) pType;
                 while ( aux instanceof Bracket ) {
                     Var var = ((Bracket)aux).x;
-                    Var v = (i<((Sust)pType).vars.size()?((Sust)pType).vars.get(i):null);
-                    if (v != null && var.indice == v.indice) {
-                        Term t = ((Sust)pType).terms.get(i);
+                    int matchIdx = -1;
+                    for (int k = 0; k < sust.vars.size(); k++) {
+                        if (sust.vars.get(k).indice == var.indice) {
+                            matchIdx = k;
+                            break;
+                        }
+                    }
+                    if (matchIdx >= 0) {
+                        Term t = sust.terms.get(matchIdx);
                         if (t instanceof Bracket && boundVarIndex == -1 )
                             boundVarIndex = ((Bracket)t).x.indice;
                         else if (t instanceof Bracket && boundVarIndex != ((Bracket)t).x.indice )
                             boundVarIndex = -2;
                         right = new App(right,t);
                         left = new App(left,(Term)t.clone());
-                        i++;
                     }
                     else {
                         right = new App(right,var);

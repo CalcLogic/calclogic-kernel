@@ -23,8 +23,8 @@ class RewriteTacticTest {
     @BeforeEach
     fun setUp() {
         ctx = InMemoryTheoryContext(includeCoreDefaults = true)
-        // Register Hoare wp symbols for multi-step simp test
-        ctx.registerSymbol(SymbolDef(2101, "t->p->p", "wp", 2, false, 3, 9, "\\text{wp}(%(na2), %(na1))", 1))
+        // Register Hoare wp symbols for multi-step simp test: App(App(wp, Q:p), S:t) : p
+        ctx.registerSymbol(SymbolDef(2101, "p->t->p", "wp", 2, false, 3, 9, "\\text{wp}(%(na2), %(na1))", 1))
         ctx.registerSymbol(SymbolDef(2102, "t->t->t", ";", 2, true, 3, 6, "%(a2) %(op) %(a1)", 1))
         ctx.registerSymbol(SymbolDef(2103, "t", "\\mathbf{skip}", 0, false, 3, 3, "%(op)", 1))
         KernelContextHolder.set(ctx)
@@ -78,7 +78,7 @@ class RewriteTacticTest {
         val s1 = Var(116)
         val s2 = Var(117)
         val q = Var(113)
-        val wp = Const(2101, "c_{2101}", "t->p->p")
+        val wp = Const(2101, "c_{2101}", "p->t->p")
         val seq = Const(2102, "c_{2102}", "t->t->t")
         val skip = Const(2103, "c_{2103}", "t")
 

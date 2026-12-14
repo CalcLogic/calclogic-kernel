@@ -133,15 +133,16 @@ public class WitnessMethodImpl extends GenericProofMethodImpl implements Witness
             Term P = ((App)((App)type).q.body()).q;
             Term Q = ((App)((App)((App)type).q.body()).p).q;
             Term tree = auxFinLinearRecursiveMethodProof(user, formulaBeingProved, null, null);
-            String str1 = "L^{\\lambda x_{-126}.c_{62} c_{5} (\\Phi_{K} c_{8}) (\\lambda "+x+".x_{-126})} (M_{3} ("+proof+"))";
-            Term finalProof = CombUtilities.getTerm(str1,user,TypedA.symbols());
+            Term leib = CombUtilities.getTerm("L^{\\lambda x_{-126}.c_{62} c_{5} (\\Phi_{K} c_{8}) (\\lambda "+x+".x_{-126})}", user, TypedA.symbols());
+            Term m3Proof = new TypedM(3, 1, proof, "", user);
+            Term finalProof = new TypedApp(leib, m3Proof);
             String str2 = "A^{= T c_{8}}";
             Term axiomTree = CombUtilities.getTerm(str2,user,TypedA.symbols());
             finalProof = new TypedApp(finalProof,tree);
             finalProof = new TypedApp(new TypedS(),finalProof);
             finalProof = new TypedApp(finalProof,axiomTree);
             // esto es (forall x|:P.x=>Q)=(forall x|:!P.x\/Q)
-            str1 = "L^{\\lambda x_{-126}.c_{62} c_{5} (\\lambda "+x+".c_{8}) (\\lambda "+x+".x_{-126})} ";
+            String str1 = "L^{\\lambda x_{-126}.c_{62} c_{5} (\\lambda "+x+".c_{8}) (\\lambda "+x+".x_{-126})} ";
             str1 +="(I^{[x_{113},x_{112} := "+Q+","+P+"]} A^{= (\\Phi_{cbb} c_{7} \\Phi_{bb} c_{4}) (\\Phi_{bb} \\Phi_{b} c_{2})})";
             tree = CombUtilities.getTerm(str1,user,TypedA.symbols());
             // esto es (forall x|:!P.x\/Q)=(forall x|:Q\/!P.x)

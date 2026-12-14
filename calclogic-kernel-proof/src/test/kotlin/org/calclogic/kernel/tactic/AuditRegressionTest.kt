@@ -5,9 +5,12 @@ import org.calclogic.kernel.lambdacalculo.App
 import org.calclogic.kernel.lambdacalculo.Bracket
 import org.calclogic.kernel.lambdacalculo.Const
 import org.calclogic.kernel.lambdacalculo.DeductionTransformer
+import org.calclogic.kernel.lambdacalculo.Sust
 import org.calclogic.kernel.lambdacalculo.TypeVerificationException
+import org.calclogic.kernel.lambdacalculo.TypedA
 import org.calclogic.kernel.lambdacalculo.TypedApp
 import org.calclogic.kernel.lambdacalculo.TypedH
+import org.calclogic.kernel.lambdacalculo.TypedI
 import org.calclogic.kernel.lambdacalculo.TypedL
 import org.calclogic.kernel.lambdacalculo.TypedM
 import org.calclogic.kernel.lambdacalculo.Var
@@ -212,10 +215,11 @@ class AuditRegressionTest {
     @Test
     fun `H3 - DeductionTransformer throws E_VARIABLE_CAPTURE on quantifier capture in replacement`() {
         KernelContextHolder.withContext(ctx) {
+            ctx.registerSymbol(SymbolDef(505, "t->p", "P_pred", 1, false, theoryId = 1))
             val x = Var(120)
             val z = Var(122)
-            // Hypothesis H: [P(x) = T] where x is free in H
-            val hBody = App(Const(40, "c_{40}", "t->t->t"), x) // contains free x
+            // Hypothesis H: [P_pred(x) = T] where x is free in H
+            val hBody = App(Const(505, "c_{505}", "t->p"), x) // well-typed proposition with free x
             val hEq = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), hBody).abstractEq(null)
             val leaf = TypedH(hEq, "H1")
             // Leibniz context \lambda z. (\lambda x. z) — binds x around hole z!
@@ -259,5 +263,63 @@ class AuditRegressionTest {
         }
         val res = Z3SmtOracle().checkValidity(goalTerm, emptyList(), ctx.symbols)
         assertTrue(res is SmtResult.Unknown, "Z3SmtOracle must return Unknown on quantified formulas, got $res")
+    }
+
+    @Test
+    fun `C1a - TypedApp rejects ill-typed instantiation inside TCB constructor and ProofAuditor catches ill-typed leaf`() {
+        KernelContextHolder.withContext(ctx) {
+            ctx.registerSymbol(SymbolDef(511, "Scalar", "0_s", 0, false, theoryId = 1))
+            ctx.registerSymbol(SymbolDef(512, "Vec", "0_v", 0, false, theoryId = 1))
+            ctx.registerSymbol(SymbolDef(513, "Scalar->Scalar->Scalar", "+_s", 2, true, theoryId = 1))
+            val x = Var(120)
+            val plusS = Const(513, "c_{513}", "Scalar->Scalar->Scalar")
+            val zeroS = Const(511, "c_{511}", "Scalar")
+            val zeroV = Const(512, "c_{512}", "Vec")
+
+            // Well-typed scalar axiom: [x +_s 0_s = x]
+            val scalarAxEq = App(App(Const(0, "=", "x0->x0->p"), x), App(App(plusS, zeroS), x)).abstractEq(null)
+            val scalarAx = CombUtilities.getTerm("A^{${scalarAxEq.traducBD()}}", "t", ctx.symbols)!!
+
+            // Instantiating bound scalar var with 0_v : Vec must be rejected directly by TypedApp!
+            val boundVar = ((scalarAx.type() as App).q as Bracket).x
+            val badInst = TypedI(Sust(listOf(boundVar), listOf(zeroV)))
+            val ex = assertThrows(TypeVerificationException::class.java) {
+                TypedApp(badInst, scalarAx)
+            }
+            assertEquals("E_TYPE_MISMATCH", ex.kernelError.code)
+
+            // Standalone ill-typed TypedA leaf must also be caught by ProofAuditor
+            val illTypedEq = App(App(Const(0, "=", "x0->x0->p"), zeroV), zeroS).abstractEq(null)
+            val badLeaf = TypedA(illTypedEq)
+            val report = ProofAuditor.audit(badLeaf, ctx)
+            assertFalse(report.isSoundAndClosed, "ProofAuditor must reject ill-typed leaf")
+            assertTrue(report.typeError != null && report.typeError!!.contains("E_TYPE_MISMATCH"))
+        }
+    }
+
+    @Test
+    fun `H2 - TypedI handles out-of-order Sust and Bracket fresh avoids collisions`() {
+        KernelContextHolder.withContext(ctx) {
+            val p = Var(112)
+            val q = Var(113)
+            val imp = App(App(Const(2, "c_{2}", "p->p->p"), p), q) // q => p
+            val axEq = App(App(Const(0, "=", "x0->x0->p"), imp), imp).abstractEq(null)
+            val ax = CombUtilities.getTerm("A^{${axEq.traducBD()}}", "t", ctx.symbols)!!
+
+            val ordered = TypedApp(TypedI(Sust(listOf(p, q), listOf(Const(8, "c_{8}", "p"), Const(9, "c_{9}", "p")))), ax)
+            val reversed = TypedApp(TypedI(Sust(listOf(q, p), listOf(Const(9, "c_{9}", "p"), Const(8, "c_{8}", "p")))), ax)
+            assertEquals(
+                ordered.type().traducBD(),
+                reversed.type().traducBD(),
+                "Out-of-order Sust [q, p := false, true] must equal [p, q := true, false]"
+            )
+
+            // Bracket.fresh must update max[0] even when x.indice == n so sibling fresh() does not collide with inner y
+            val x = Var(120)
+            val y = Var(121)
+            val expr = App(Bracket(x, y), x)
+            val freshIdx = expr.fresh(x.indice, intArrayOf(0))
+            assertTrue(freshIdx != x.indice && freshIdx != y.indice, "fresh() must not collide with x or inner y, got $freshIdx")
+        }
     }
 }

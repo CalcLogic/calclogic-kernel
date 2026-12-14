@@ -1244,14 +1244,35 @@ public class App extends Term{
         }
         
         String[] type_c_split = SymbolDef.splitTipo(type_c);
-        
-        if (type_c_split.length-1 != args.size()) {
+
+        // Right-associative unrolling of higher-order return types:
+        // e.g. ((t->t)->(t->t)) applied to 2 args unrolls return type (t->t) -> [t->t, t, t].
+        while (type_c_split.length - 1 < args.size()) {
+            String ret = type_c_split[type_c_split.length - 1].trim();
+            if (!ret.contains("->")) {
+                break;
+            }
+            String[] retSplit = SymbolDef.splitTipo(ret);
+            if (retSplit.length <= 1) {
+                break;
+            }
+            String[] expanded = new String[type_c_split.length - 1 + retSplit.length];
+            System.arraycopy(type_c_split, 0, expanded, 0, type_c_split.length - 1);
+            System.arraycopy(retSplit, 0, expanded, type_c_split.length - 1, retSplit.length);
+            type_c_split = expanded;
+        }
+
+        if (type_c_split.length - 1 < args.size()) {
             throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.ArityMismatch(
                 "Symbol c_{" + cid + "} (" + type_c + ")", type_c_split.length - 1, args.size(), String.valueOf(this)));
         }
-        
+
         HashMap<String, String> typeVarBindings = new HashMap<>();
         if (cid == 0) {
+            if (args.size() != 2) {
+                throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.ArityMismatch(
+                    "Symbol c_{0} (" + type_c + ")", 2, args.size(), String.valueOf(this)));
+            }
             String t1 = args.get(0).getType(D2, SymbolRegistry);
             String t2 = args.get(1).getType(D2, SymbolRegistry);
             String unified = SymbolDef.matchTipo(t1, t2);
@@ -1289,8 +1310,17 @@ public class App extends Term{
             }
             D.putAll(D2);
         }
-        
-        return SymbolDef.substituteTypeVars(type_c_split[type_c_split.length-1], typeVarBindings);
+
+        // Return either the final return type or the remaining curried function type (partial application)
+        if (args.size() == type_c_split.length - 1) {
+            return SymbolDef.substituteTypeVars(type_c_split[type_c_split.length - 1], typeVarBindings);
+        } else {
+            String[] remaining = new String[type_c_split.length - args.size()];
+            for (int r = 0; r < remaining.length; r++) {
+                remaining[r] = SymbolDef.substituteTypeVars(type_c_split[args.size() + r], typeVarBindings);
+            }
+            return SymbolDef.joinTipo(remaining);
+        }
     }
     
     private Term toFunApp(SymbolRegistry s) {
