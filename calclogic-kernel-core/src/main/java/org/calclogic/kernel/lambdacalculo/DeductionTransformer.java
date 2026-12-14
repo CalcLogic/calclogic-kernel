@@ -1,5 +1,6 @@
 package org.calclogic.kernel.lambdacalculo;
 
+import org.calclogic.kernel.diagnostics.KernelError;
 import org.calclogic.kernel.parse.CombUtilities;
 import org.calclogic.kernel.spi.SymbolRegistry;
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ public class DeductionTransformer {
         public Term getAxiom(String combExpr) throws TypeVerificationException {
             Term t = CombUtilities.getTerm("A^{" + combExpr + "}", user_, TypedA.symbols());
             if (t == null) {
-                throw new TypeVerificationException();
+                throw new TypeVerificationException(new KernelError.DeductionTransformError("Could not parse core axiom: " + combExpr));
             }
             return t;
         }
@@ -78,12 +79,12 @@ public class DeductionTransformer {
     public static Term transform(Term hypothesisEq, Term nabla, AxiomProvider axioms)
             throws TypeVerificationException {
         if (hypothesisEq == null || nabla == null) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.DeductionTransformError("Hypothesis or subproof is null"));
         }
         // Normalize hypothesisEq to abstracted [H = T] form
         Term hEq = hypothesisEq.evaluar();
         if (!(hEq instanceof App) || !((App) hEq).containT()) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.DeductionTransformError("Hypothesis must be a truth-judgment [H = T], got: " + hEq));
         }
         Term hBody = ((App) hEq).q.body();
 
@@ -120,7 +121,7 @@ public class DeductionTransformer {
         }
 
         if (!(nabla instanceof TypedApp)) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.DeductionTransformError("Unsupported proof node using hypothesis: " + nabla.getClass().getSimpleName()));
         }
 
         TypedApp app = (TypedApp) nabla;
@@ -163,7 +164,7 @@ public class DeductionTransformer {
             case 'i':
             default:
                 // Hypothesis cannot be instantiated ('i')
-                throw new TypeVerificationException();
+                throw new TypeVerificationException(new KernelError.HypothesisInstantiationForbidden(String.valueOf(app)));
         }
     }
 
@@ -318,7 +319,7 @@ public class DeductionTransformer {
     private static Term instantiate1(Term axiom, Term t0) throws TypeVerificationException {
         List<Var> vs = outerVars(axiom);
         if (vs.size() != 1) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.ArityMismatch("Axiom instantiation", 1, vs.size(), String.valueOf(axiom)));
         }
         ArrayList<Var> vars = new ArrayList<Var>();
         ArrayList<Term> terms = new ArrayList<Term>();
@@ -330,7 +331,7 @@ public class DeductionTransformer {
     private static Term instantiate2(Term axiom, Term t0, Term t1) throws TypeVerificationException {
         List<Var> vs = outerVars(axiom);
         if (vs.size() != 2) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.ArityMismatch("Axiom instantiation", 2, vs.size(), String.valueOf(axiom)));
         }
         ArrayList<Var> vars = new ArrayList<Var>();
         ArrayList<Term> terms = new ArrayList<Term>();
@@ -344,7 +345,7 @@ public class DeductionTransformer {
     private static Term instantiate3(Term axiom, Term t0, Term t1, Term t2) throws TypeVerificationException {
         List<Var> vs = outerVars(axiom);
         if (vs.size() != 3) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.ArityMismatch("Axiom instantiation", 3, vs.size(), String.valueOf(axiom)));
         }
         ArrayList<Var> vars = new ArrayList<Var>();
         ArrayList<Term> terms = new ArrayList<Term>();
@@ -502,7 +503,7 @@ public class DeductionTransformer {
         try {
             return (Term) t.clone();
         } catch (CloneNotSupportedException e) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.DeductionTransformError("Term cloning failed: " + e.getMessage()));
         }
     }
 }

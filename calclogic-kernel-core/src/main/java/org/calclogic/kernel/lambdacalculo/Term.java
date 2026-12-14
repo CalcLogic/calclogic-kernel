@@ -1683,8 +1683,8 @@ public abstract class Term implements Cloneable, Serializable{
     
     //public abstract String getType(HashMap<Integer, String> D, SymbolRegistry SymbolRegistry) throws TypeVerificationException;
     public String getType(HashMap<Integer, String> D, SymbolRegistry SymbolRegistry) throws TypeVerificationException {
-        System.out.println("getType not implemented for "+this);
-        throw new TypeVerificationException();
+        throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.UnsupportedTermTypeCheck(
+            this.getClass().getSimpleName(), String.valueOf(this)));
     }
     
     public String checkType(HashMap<Integer, String> D, SymbolRegistry SymbolRegistry, String expected) 

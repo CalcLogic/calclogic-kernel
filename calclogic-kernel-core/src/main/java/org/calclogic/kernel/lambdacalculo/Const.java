@@ -436,7 +436,7 @@ public class Const extends Term
             default:
                 SymbolDef sim = SymbolRegistry.getSymbol(id);
                 if (sim == null) {
-                    throw new TypeVerificationException();
+                    throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.UnknownSymbol(id));
                 }
                 return sim.getType();
         }

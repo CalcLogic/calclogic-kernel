@@ -238,7 +238,7 @@ public class CombParser extends Parser {
 				 
 				                                                    if (((ExprContext)_localctx).vl.value.size() != ((ExprContext)_localctx).el.value.size()) {
 				                                                        try {
-				                                                            throw new TypeVerificationException();
+				                                                            throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.ArityMismatch("Substitution", ((ExprContext)_localctx).vl.value.size(), ((ExprContext)_localctx).el.value.size(), "variable/term list mismatch"));
 				                                                        }
 				                                                        catch (TypeVerificationException e) {
 				                                                            e.printStackTrace();
@@ -323,8 +323,8 @@ public class CombParser extends Parser {
 			                                            } else if ( !(aux instanceof TypedTerm) && !(it instanceof TypedTerm)){
 			                                                aux = new App(aux,it);
 			                                            }
-			                                            else{
-			                                                throw new TypeVerificationException();
+			                                            else {
+			                                                throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.ParseError("Cannot mix TypedTerm and untyped Term in application: " + aux + " applied to " + it));
 			                                            }
 			                                        }
 			                                    }

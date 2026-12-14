@@ -1246,8 +1246,8 @@ public class App extends Term{
         String[] type_c_split = SymbolDef.splitTipo(type_c);
         
         if (type_c_split.length-1 != args.size()) {
-            System.out.println("La aridad esperada del SymbolDef: "+type_c+" no coincide con la expresion: "+this);
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.ArityMismatch(
+                "Symbol c_{" + cid + "} (" + type_c + ")", type_c_split.length - 1, args.size(), String.valueOf(this)));
         }
         
         if (cid == 0) {

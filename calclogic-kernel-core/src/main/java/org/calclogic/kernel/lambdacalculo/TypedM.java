@@ -162,7 +162,7 @@ t1==t=t==t1 true==t1=t1 true = t2==t2     t1==(t2==t2) = (t1==t2)==t2           
                 if (isSymetr.charAt(0)=='y' || isSymetr.charAt(0)=='s')
                    opId2 = isSymetr.substring(1);
                 else if (isSymetr.charAt(0)=='n')
-                   throw new TypeVerificationException();
+                   throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.NonSymmetricOperator(opId));
             }
             Term p = ((App)((App)((App)proof.type()).q.body()).p).q;
             Term q = ((App)((App)proof.type()).q.body()).q;

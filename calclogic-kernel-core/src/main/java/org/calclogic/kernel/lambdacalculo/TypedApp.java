@@ -5,6 +5,7 @@
  */
 package org.calclogic.kernel.lambdacalculo;
 
+import org.calclogic.kernel.diagnostics.KernelError;
 import org.calclogic.kernel.parse.CombUtilities;
 import org.calclogic.kernel.parse.TermUtilities;
 import java.util.List;
@@ -36,14 +37,14 @@ public class TypedApp extends App implements TypedTerm{
             op = (Const)leftChild.p;
         }
         catch (ClassCastException e) {
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.NotAnEquality(String.valueOf(t2Type)));
         }
         if ( op.getId()!=0 )
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.NotAnEquality(String.valueOf(t2Type)));
         else if (t1Type instanceof Sust) {
             // Soundness guard: local hypotheses (TypedH) cannot be instantiated
             if (t2 instanceof TypedH || t2.containsAnyHypothesis()) {
-                throw new TypeVerificationException();
+                throw new TypeVerificationException(new KernelError.HypothesisInstantiationForbidden(String.valueOf(t2)));
             }
             int i = 0;
             Term t = null;
@@ -54,7 +55,7 @@ public class TypedApp extends App implements TypedTerm{
                    t = ((Sust)t1Type).terms.get(i);
                    if(!(t instanceof Const && TypedA.symbols().isSymmetAssociaBinaOpWithIdentity(((Const)t).id))
                      )
-                         throw new TypeVerificationException();
+                         throw new TypeVerificationException(new KernelError.InvalidMonoidOperator(String.valueOf(t)));
                 }
                 else if (v.indice == 117)
                     u = i;
@@ -65,7 +66,8 @@ public class TypedApp extends App implements TypedTerm{
                    TypedA.symbols().isIdentityOfOp(((Const)((Sust)t1Type).terms.get(u)).id, ((Const)t).id)
                  )
                )
-                throw new TypeVerificationException();
+                throw new TypeVerificationException(new KernelError.InvalidIdentityElement(
+                    String.valueOf(((Sust)t1Type).terms.get(u)), String.valueOf(t)));
             inferType = 'i';
         } else if (t1Type instanceof Bracket) //t2Type tiene que ser equiv
         {
@@ -74,7 +76,7 @@ public class TypedApp extends App implements TypedTerm{
         else if (t1 instanceof TypedS) // <== S operand created by the grammar
         {
             if (t2Type.containT() && !(((App)t2Type).q instanceof Const && ((Const)((App)t2Type).q).id==8))
-                throw new TypeVerificationException();
+                throw new TypeVerificationException(new KernelError.SymmetryOnTruthForbidden(String.valueOf(t2Type)));
             inferType = 's';
         }
         else if (t1Type instanceof App)
@@ -83,7 +85,7 @@ public class TypedApp extends App implements TypedTerm{
             {
                 int op1 = ((Const)((App)((App)t1Type).p).p).getId();
                 if (op1 != 0)
-                    throw new TypeVerificationException();
+                    throw new TypeVerificationException(new KernelError.NotAnEquality(String.valueOf(t1Type)));
                 
                 Term t1Izq = ((App)t1Type).q.body();
                 if (((App)((App)t1Type).p).q.containT() && // esto dice que es un modus pones
@@ -97,7 +99,7 @@ public class TypedApp extends App implements TypedTerm{
                     t1Izq = ((App)((App)t1Type).q.body()).q;
                     op1 = ((Const)((App)((App)((App)t1Type).q.body()).p).p).getId();
                     if (op1 != 2) //&& !op1.equals("c_{3}"))// el c_{3} como que esta de mas
-                        throw new TypeVerificationException();
+                        throw new TypeVerificationException(new KernelError.NonImplicationModusPonens(op1, String.valueOf(t1Type)));
                 }
                 if ( !(((App)((App)t2Type).p).q.containT() && 
                         !(((App)((App)t2Type).p).q.body() instanceof App) && 
@@ -106,15 +108,20 @@ public class TypedApp extends App implements TypedTerm{
                    ) // Esto dice que no es modus pones ni equanimity
                 {//(q==r)=q q=r pilas con este caso no se sabe si es equanimity o transitividad
                     if (op1 != 0) 
-                        throw new TypeVerificationException();
+                        throw new TypeVerificationException(new KernelError.InvalidInferenceApplication(
+                            String.valueOf(t1Type), String.valueOf(t2Type), "antecedent does not match Modus Ponens premise"));
                     Term t1Der = ((App)((App)t1Type).p).q;
                     Term t2Izq = ((App)t2Type).q;
                     //int op2 = ((Const)((App)((App)t2Type).p).p).getId();
-                    if (!t1Der.body().traducBD().equals(t2Izq.body().traducBD()) || 
-                         ((App)((App)t2Type).p).q.containT() // esto evita transitividades p=q q=T
-                       )
+                    if (((App)((App)t2Type).p).q.containT())
                     {
-                        throw new TypeVerificationException();
+                        throw new TypeVerificationException(new KernelError.TransitivityIntoTruthForbidden(String.valueOf(t2Type)));
+                    }
+                    if (!t1Der.body().traducBD().equals(t2Izq.body().traducBD()))
+                    {
+                        throw new TypeVerificationException(new KernelError.EquivalenceChainMismatch(
+                            String.valueOf(t1Der.body()), String.valueOf(t2Izq.body()),
+                            String.valueOf(t1Type), String.valueOf(t2Type)));
                     }
                     else{
                         inferType = 't';
@@ -124,11 +131,13 @@ public class TypedApp extends App implements TypedTerm{
                     inferType = (op1 == 2?'m':'e');
             }
             catch (ClassCastException e){
-                throw new TypeVerificationException();
+                throw new TypeVerificationException(new KernelError.InvalidInferenceApplication(
+                    String.valueOf(t1Type), String.valueOf(t2Type), "unexpected term structure: " + e.getMessage()));
             }
         }
         else
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new KernelError.InvalidInferenceApplication(
+                String.valueOf(t1Type), String.valueOf(t2Type), "unsupported left operator type"));
     }
     
     public static Term tranE(Term t1Type, Term t2Type) {

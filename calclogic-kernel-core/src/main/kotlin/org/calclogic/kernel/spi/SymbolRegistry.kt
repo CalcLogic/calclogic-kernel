@@ -1,5 +1,6 @@
 package org.calclogic.kernel.spi
 
+import org.calclogic.kernel.diagnostics.KernelError
 import org.calclogic.kernel.lambdacalculo.TypeVerificationException
 
 /**
@@ -35,7 +36,7 @@ data class SymbolDef @JvmOverloads constructor(
                     parOpen--
                 }
                 if (parOpen < 0) {
-                    throw TypeVerificationException()
+                    throw TypeVerificationException(KernelError.MalformedTypeSignature(tipo, "unmatched closing parenthesis"))
                 }
                 if (parOpen == 0 && c == '-' && i + 1 < tipo.length && tipo[i + 1] == '>') {
                     expEnd = i
@@ -48,7 +49,7 @@ data class SymbolDef @JvmOverloads constructor(
                 }
             }
             if (parOpen != 0) {
-                throw TypeVerificationException()
+                throw TypeVerificationException(KernelError.MalformedTypeSignature(tipo, "unclosed parenthesis"))
             }
             var last = tipo.substring(expBegin)
             if (last.startsWith("(") && last.endsWith(")")) {
@@ -75,7 +76,7 @@ data class SymbolDef @JvmOverloads constructor(
             if (tipo2 == "*") return tipo1
             if (tipo1 == tipo2) return tipo1
             if (tipo1.length == 1 && tipo2.length == 1 && tipo1 != tipo2) {
-                throw TypeVerificationException()
+                throw TypeVerificationException(KernelError.TypeMismatch(tipo2, tipo1))
             }
             val t1 = splitTipo(tipo1)
             val t2 = splitTipo(tipo2)
@@ -86,7 +87,7 @@ data class SymbolDef @JvmOverloads constructor(
         @Throws(TypeVerificationException::class)
         fun matchTipo(tipo1: Array<String>, tipo2: Array<String>): String {
             if (tipo1.size != tipo2.size) {
-                throw TypeVerificationException()
+                throw TypeVerificationException(KernelError.TypeMismatch(joinTipo(tipo2), joinTipo(tipo1)))
             }
             val tipos = ArrayList<String>(tipo1.size)
             for (i in tipo1.indices) {

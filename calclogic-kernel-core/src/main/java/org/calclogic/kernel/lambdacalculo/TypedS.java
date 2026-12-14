@@ -19,7 +19,7 @@ public class TypedS extends Const implements TypedTerm{
         String con = ((Const)((App)((App)simetry).p).p).getCon().trim();
         int id = ((Const)((App)((App)simetry).p).p).getId();
         if (!con.equals("="))
-           throw new TypeVerificationException();
+           throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.NotAnEquality(String.valueOf(simetry)));
         Term t1 = ((App)simetry).q;
         Term t2 = ((App)((App)simetry).p).q;
         simetry_ = new App(new App(new Const(1,"c_{2}",false,1,1),

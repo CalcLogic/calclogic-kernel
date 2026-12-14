@@ -508,8 +508,8 @@ public class Bracket extends Term{
         }
         
         if (expected_split.length-1 != vars.size()) {
-            System.out.println("La aridad esperada del cuantificador: "+expected+" no coincide con la expresion: "+this);
-            throw new TypeVerificationException();
+            throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.ArityMismatch(
+                "Quantifier (" + expected + ")", expected_split.length - 1, vars.size(), String.valueOf(this)));
         }
         
         expected_split[expected_split.length-1] = aux.checkType(D, SymbolRegistry, expected_split[expected_split.length-1]);

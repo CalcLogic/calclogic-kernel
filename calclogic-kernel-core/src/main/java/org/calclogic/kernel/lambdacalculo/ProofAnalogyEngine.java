@@ -348,7 +348,8 @@ public class ProofAnalogyEngine {
             Term newQ = translateProof(app.q, sigma, leafMap, targetLibrary);
             return new TypedApp(newP, newQ);
         }
-        throw new TypeVerificationException();
+        throw new TypeVerificationException(new org.calclogic.kernel.diagnostics.KernelError.AnalogyError(
+            "Unsupported proof node during analogy transfer: " + (proof != null ? proof.getClass().getSimpleName() : "null")));
     }
 
     /**
