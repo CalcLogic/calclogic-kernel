@@ -12,6 +12,14 @@
     <name>CalcLogic Kernel</name>
     <description>Decoupled equational proof assistant kernel for CalcLogic (hybrid Kotlin + Java, JVM 8 bytecode target)</description>
 
+    <distributionManagement>
+        <repository>
+            <id>github</id>
+            <name>GitHub CalcLogic Apache Maven Packages</name>
+            <url>https://maven.pkg.github.com/CalcLogic/calclogic-kernel</url>
+        </repository>
+    </distributionManagement>
+
     <modules>
         <module>calclogic-kernel-core</module>
         <module>calclogic-kernel-proof</module>
@@ -157,6 +165,19 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.2.5</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>3.3.1</version>
+                    <executions>
+                        <execution>
+                            <id>attach-sources</id>
+                            <goals>
+                                <goal>jar-no-fork</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
             </plugins>
         </pluginManagement>
 
@@ -172,6 +193,10 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
