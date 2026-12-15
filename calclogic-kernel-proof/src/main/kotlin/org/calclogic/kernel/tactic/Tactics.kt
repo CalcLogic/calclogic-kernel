@@ -356,6 +356,13 @@ object Tactics {
     }
 
     /**
+     * `congr` (structural congruence): reduces a congruence goal `[L = R]`, `[(L ≡ R) = T]`,
+     * or `[(L =_{15} R) = T]` into one subgoal per structurally differing leaf, reassembling
+     * a kernel-verified proof via Leibniz + transitivity.
+     */
+    fun congr(maxDepth: Int = 8, user: String = "lcf"): Tactic<Term> = CongruenceEngine.congr(maxDepth, user)
+
+    /**
      * `introConj`: splits a conjunctive antecedent `[(H1 ∧ H2) => Q = T]` using Shunting (`3.65`)
      * and introduces both `H1` and `H2` as separate local hypotheses.
      */
@@ -480,6 +487,208 @@ object Tactics {
     }
 
     /**
+     * `applyTheorem(number)`: backward chaining against a proved theorem in the active theory.
+     *
+     * Stage 1 (exact match only, no variable instantiation): given a truth goal `[Q = T]` and a
+     * theorem `[(H => Q') = T]` (implication `c_{2}`) whose consequent `Q'` equals `Q` (same
+     * free-variable identities), reduces the goal to the single subgoal `[H = T]`. The validator
+     * reuses the `have` derivation: Leibniz substitution of `[H = true]` into `λz. (z => Q)`,
+     * equanimity with the theorem, then `3.73` to collapse `[true => Q = Q]`.
+     */
+    fun applyTheorem(theoremNumber: String, user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            try {
+                val goalTerm = parseGoal(goal.targetStatement, user, ctx)
+                    ?: return@withContext TacticResult.Failure("Cannot parse goal statement", goal.targetStatement)
+                if (goalTerm !is App || goalTerm.p !is App || !(goalTerm.p as App).q.containT()) {
+                    return@withContext TacticResult.Failure("applyTheorem requires a truth goal [Q = T]", goal.targetStatement)
+                }
+
+                val ref = ctx.theorems.findByNumber(theoremNumber, goal.theoryId)
+                    ?: return@withContext TacticResult.Failure("Theorem '$theoremNumber' not found in theory ${goal.theoryId}")
+                val axTerm = CombUtilities.getTerm("A^{${ref.combinatorStatement}}", user, ctx.symbols)
+                    ?: return@withContext TacticResult.Failure("Failed to construct TypedA for theorem '$theoremNumber'")
+
+                val axType = axTerm.type()
+                    ?: return@withContext TacticResult.Failure("Theorem '$theoremNumber' has no valid type")
+                if (axType !is App || axType.p !is App || !(axType.p as App).q.containT()) {
+                    return@withContext TacticResult.Failure(
+                        "Theorem '$theoremNumber' is not a truth judgment [(H => Q) = T]",
+                        axType.toString()
+                    )
+                }
+
+                val impTerm = axType.q.body()
+                if (impTerm !is App || impTerm.p !is App || (impTerm.p as App).p !is Const ||
+                    ((impTerm.p as App).p as Const).id != 2
+                ) {
+                    return@withContext TacticResult.Failure(
+                        "Theorem '$theoremNumber' conclusion is not an implication (c_{2})",
+                        axType.toString()
+                    )
+                }
+
+                val qBody = goalTerm.q.body()
+                val antecedent = impTerm.q
+                val consequent = (impTerm.p as App).q
+
+                if (consequent != qBody) {
+                    return@withContext TacticResult.Failure(
+                        "Theorem '$theoremNumber' conclusion does not match goal",
+                        "expected consequent=$qBody, actual=$consequent"
+                    )
+                }
+
+                val hypEq = App(App(Const(0, "=", "x0->x0->p"), Const(-1, "T", "p")), antecedent).abstractEq(null)
+                val subgoal = Goal(
+                    targetStatement = hypEq.toString(),
+                    localHypotheses = goal.localHypotheses,
+                    theoryId = goal.theoryId
+                )
+
+                TacticResult.Success(
+                    subgoals = listOf(subgoal),
+                    validate = { subProofs ->
+                        KernelContextHolder.withContext(ctx) {
+                            val pProof = subProofs.single() // [H = T]
+                            val dProof = axTerm // [(H => Q) = T]
+                            val tEqTrue = CombUtilities.getTerm("(S A^{= T c_{8}})", user, ctx.symbols)!!
+                            val pTrue = TypedApp(pProof, tEqTrue) // [H = true]
+                            val z = freshVarNotIn(qBody)
+                            val leibniz = TypedL(Bracket(z, App(App(Const(2, "c_{2}", "p->p->p"), qBody), z)))
+                            val impEqTrueImp = TypedApp(leibniz, pTrue) // [(H => Q) = (true => Q)]
+                            val trueImpIsT = TypedApp(impEqTrueImp, dProof) // equanimity
+                            val ax373 = CombUtilities.getTerm(
+                                "I^{[x_{112}:=$qBody]} A^{= \\Phi_{} (\\Phi_{cb} c_{8} c_{2})}",
+                                user,
+                                ctx.symbols
+                            )!!
+                            TypedApp(ax373, trueImpIsT) // [Q = T]
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+                TacticResult.Failure("applyTheorem failed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /**
+     * `auto(maxDepth, user)`: bounded backtracking proof search for simple truth goals.
+     *
+     * Composes only existing tactics (`assumption`, `rfl`, `trivial`, `byTheorem`, `intros`,
+     * `applyTheorem`), so every produced proof is still assembled by their `validate` closures
+     * and verified by the TCB. Never invents proof terms, never throws, and fails fast via a
+     * per-call node budget so unprovable goals are rejected quickly.
+     */
+    fun auto(maxDepth: Int = 4, user: String = "lcf"): Tactic<Term> = Tactic { goal, ctx ->
+        KernelContextHolder.withContext(ctx) {
+            val proof = try {
+                search(goal, ctx, maxDepth, AutoBudget(), user)
+            } catch (_: Exception) {
+                null
+            }
+            if (proof != null) {
+                TacticResult.Success(subgoals = emptyList(), validate = { proof })
+            } else {
+                TacticResult.Failure("auto: no proof found within depth", goal.targetStatement)
+            }
+        }
+    }
+
+    private class AutoBudget(private val max: Int = 2000) {
+        var used = 0
+            private set
+        fun tick(): Boolean {
+            if (used >= max) return false
+            used++
+            return true
+        }
+    }
+
+    private fun search(
+        goal: Goal,
+        ctx: TheoryContext,
+        depth: Int,
+        budget: AutoBudget,
+        user: String
+    ): Term? {
+        if (!budget.tick()) return null
+
+        // 1. closers (assumption, rfl, trivial)
+        for (closer in listOf(assumption(user), rfl(user), trivial(user))) {
+            val result = attempt(closer, goal, ctx, budget) ?: continue
+            val subProofs = if (result.subgoals.isEmpty()) emptyList()
+                else solveAll(result.subgoals, ctx, depth, budget, user) ?: continue
+            val proof = try { result.validate(subProofs) } catch (_: Exception) { continue }
+            return proof
+        }
+
+        // 2. byTheorem(n) for every visible theorem
+        for (ref in ctx.theorems.findAllProved(goal.theoryId)) {
+            val result = attempt(byTheorem(ref.number, user), goal, ctx, budget) ?: continue
+            val subProofs = if (result.subgoals.isEmpty()) emptyList()
+                else solveAll(result.subgoals, ctx, depth, budget, user) ?: continue
+            val proof = try { result.validate(subProofs) } catch (_: Exception) { continue }
+            return proof
+        }
+
+        if (depth <= 0) return null
+
+        // 3. intros, then recurse on its subgoal(s)
+        val introsResult = attempt(intros(user), goal, ctx, budget)
+        if (introsResult != null) {
+            val subProofs = solveAll(introsResult.subgoals, ctx, depth - 1, budget, user)
+            if (subProofs != null) {
+                val proof = try { introsResult.validate(subProofs) } catch (_: Exception) { null }
+                if (proof != null) return proof
+            }
+        }
+
+        // 4. applyTheorem(n) for every visible theorem, recursing on resulting subgoals
+        for (ref in ctx.theorems.findAllProved(goal.theoryId)) {
+            val result = attempt(applyTheorem(ref.number, user), goal, ctx, budget) ?: continue
+            val subProofs = solveAll(result.subgoals, ctx, depth - 1, budget, user) ?: continue
+            val proof = try { result.validate(subProofs) } catch (_: Exception) { continue }
+            return proof
+        }
+
+        return null
+    }
+
+    private fun solveAll(
+        subgoals: List<Goal>,
+        ctx: TheoryContext,
+        depth: Int,
+        budget: AutoBudget,
+        user: String
+    ): List<Term>? {
+        val proofs = ArrayList<Term>(subgoals.size)
+        for (sg in subgoals) {
+            val proof = search(sg, ctx, depth, budget, user) ?: return null
+            proofs.add(proof)
+        }
+        return proofs
+    }
+
+    private fun attempt(
+        tactic: Tactic<Term>,
+        goal: Goal,
+        ctx: TheoryContext,
+        budget: AutoBudget
+    ): TacticResult.Success<Term>? {
+        if (!budget.tick()) return null
+        return try {
+            when (val r = tactic.apply(goal, ctx)) {
+                is TacticResult.Success -> r
+                is TacticResult.Failure -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
      * `trans(middleExpr)`: Lean-style transitivity / `calc` step.
      * Splits an equality goal `[L = R]` into `[L = M]` and `[M = R]`, combined by `TypedApp`.
      */
@@ -577,6 +786,16 @@ object Tactics {
             is TacticResult.Success -> r
             is TacticResult.Failure -> TacticResult.Success(listOf(goal)) { it.single() }
         }
+    }
+
+    /**
+     * `idtac`: identity tactic. Never fails; it succeeds producing exactly one subgoal
+     * equal to the input goal, and its validator is the identity on the single sub-proof
+     * (`{ it.single() }`), so no proof term is invented and the TCB is untouched.
+     * Useful as the neutral element of sequential composition (`idtac ; t`) and as a no-op step.
+     */
+    fun idtac(user: String = "lcf"): Tactic<Term> = Tactic { goal, _ ->
+        TacticResult.Success(listOf(goal)) { it.single() }
     }
 
     /** `repeat(t)`: applies `t` repeatedly (up to `maxDepth`) until it fails or closes all subgoals. */
