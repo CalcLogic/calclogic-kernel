@@ -54,7 +54,7 @@ jobs:
           cache: 'maven'
           server-id: github
           server-username: ${{ github.actor }}
-          server-password: ${{ secrets.GITHUB_TOKEN }}
+          server-password: GITHUB_TOKEN
 
       - name: Set release version from git tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -63,4 +63,6 @@ jobs:
           mvn -B versions:set -DnewVersion="${VERSION}" -DgenerateBackupPoms=false
 
       - name: Deploy Maven packages to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: mvn -B deploy -DskipTests
